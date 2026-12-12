@@ -1,0 +1,13 @@
+{
+  "name": "context-weather",
+  "description": "Context Weather: a Claude theme whose sky follows how full the context window is.",
+  "owner": {
+    "name": "tseneadza"
+  },
+  "plugins": [
+    {
+      "name": "context-weather",
+      "source": "./"
+    }
+  ]
+}

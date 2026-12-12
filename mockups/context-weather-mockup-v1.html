@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Context Weather - mockup v1</title>
+<style>
+:root{--pg:#16181c;--pg2:#1f2227;--pgline:#32363d;--pgt:#e9ebee;--pgm:#a4abb5;--pga:#e0a15a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--pg);color:var(--pgt);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+.wrap{max-width:1280px;margin:0 auto;padding:28px 24px 80px}
+h1{font-size:26px;margin:0 0 4px;font-weight:650}
+h2{font-size:18px;margin:44px 0 6px;font-weight:650}
+h3{font-size:13px;margin:26px 0 10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--pgm)}
+p.lead{margin:0 0 6px;color:var(--pgm);max-width:80ch}
+.controls{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;background:var(--pg2);border:1px solid var(--pgline);border-radius:14px;padding:16px 18px;margin-top:20px}
+.sl{flex:1 1 420px;display:flex;align-items:center;gap:14px}
+.sl input{flex:1;accent-color:var(--pga);height:28px}
+.lvl{font-variant-numeric:tabular-nums;font-size:22px;font-weight:650;min-width:4.2ch;text-align:right}
+.seg{display:inline-flex;border:1px solid var(--pgline);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--pgm);padding:8px 16px;font:inherit;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--pga);color:#201509;font-weight:600}
+.btn{border:1px solid var(--pgline);background:transparent;color:var(--pgt);padding:8px 14px;border-radius:10px;font:inherit;cursor:pointer}
+.btn:hover{border-color:var(--pga)}
+.scale{display:flex;justify-content:space-between;font-size:12px;color:var(--pgm);padding:0 4px;margin-top:6px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 22px;margin:10px 2px 0;font-size:13px;color:var(--pgm)}
+.meta b{color:var(--pgt);font-weight:600}
+
+/* big preview */
+.pv{position:relative;aspect-ratio:16/10;width:100%;border-radius:16px;overflow:hidden;margin-top:14px;border:1px solid var(--pgline);
+ --s0:#f3e6c8;--s1:#fbf3df;--s2:#f4d9a8;--t1:#2a2118;--t2:#4a4033;--ac:#b35a14;--on:#ffffff}
+.pv>.sky,.pn>.sky{position:absolute;inset:0}
+.sky svg{width:100%;height:100%;display:block}
+.stage{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:4% 0 2.2%;color:var(--t1);font-size:clamp(11px,1.45vw,15px)}
+.conv{width:min(600px,64%);flex:1;display:flex;flex-direction:column;gap:.9em;justify-content:center;min-height:0}
+.bub{padding:.75em 1em;border-radius:14px;max-width:86%;line-height:1.5;box-shadow:0 1px 8px rgba(0,0,0,.16)}
+.bub.u{align-self:flex-end;background:var(--s2);color:var(--t1);border-bottom-right-radius:4px}
+.bub.a{align-self:flex-start;background:var(--s1);color:var(--t1);border-bottom-left-radius:4px}
+.bub small{display:block;color:var(--t2);margin-top:.35em;font-size:.86em}
+.bub code{background:var(--s0);color:var(--t1);padding:.05em .4em;border-radius:5px;font:.92em ui-monospace,Menlo,monospace}
+.box{width:min(600px,64%);background:var(--s1);border-radius:16px;padding:.8em .9em .8em 1.1em;display:flex;align-items:center;gap:.8em;box-shadow:0 2px 14px rgba(0,0,0,.2);color:var(--t2)}
+.box span{flex:1}
+.send{width:2.2em;height:2.2em;border-radius:50%;background:var(--ac);color:var(--on);display:grid;place-items:center;font-weight:700}
+.hint{width:min(600px,64%);margin-top:.55em;display:flex;justify-content:space-between;align-items:center;background:var(--s0);color:var(--t2);border-radius:10px;padding:.35em .9em;font-size:.88em;opacity:.97}
+.hint .ro{color:var(--t1);font-weight:600;font-variant-numeric:tabular-nums}
+.hint .ro i{font-style:normal;margin-right:.35em}
+
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.sw{display:flex;gap:4px;flex:1 1 360px}
+.sw div{flex:1;height:34px;border-radius:7px;position:relative;border:2px solid transparent}
+.sw div.on{border-color:var(--pga)}
+.sw div i{position:absolute;right:4px;bottom:4px;width:9px;height:9px;border-radius:50%}
+.small{font-size:12.5px;color:var(--pgm)}
+
+/* grid of panels */
+.rowh{display:flex;align-items:baseline;gap:12px;margin:26px 0 10px}
+.rowh h3{margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.pn{display:flex;flex-direction:column}
+.pn .fr{position:relative;aspect-ratio:16/10;border-radius:12px;overflow:hidden;border:1px solid var(--pgline)}
+.chip{position:absolute;left:8px;bottom:8px;background:var(--cs);color:var(--ct);border-radius:8px;padding:2px 9px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.badge{position:absolute;left:8px;top:8px;background:rgba(10,12,16,.62);color:#fff;border-radius:8px;padding:2px 9px;font-size:12px;font-weight:600}
+.rp{position:absolute;right:8px;top:8px;border:0;background:rgba(10,12,16,.62);color:#fff;border-radius:8px;padding:2px 9px;font:600 12px inherit;cursor:pointer}
+.pn p{margin:8px 2px 0;font-size:13.5px;color:var(--pgt)}
+.pn .sz{margin:2px 2px 0;font-size:11.5px;color:var(--pgm)}
+
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--pgline);vertical-align:top}
+th{color:var(--pgm);font-weight:600;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:22px}
+.card{background:var(--pg2);border:1px solid var(--pgline);border-radius:14px;padding:6px 14px 14px}
+.card ul{margin:8px 0 0;padding-left:18px;color:var(--pgt)}
+.card li{margin:4px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Context Weather</h1>
+<p class="lead">Mockup v1. The sky follows how full the context window is: clear at the bottom of the range, a thunderstorm near the top, and a clearing moment after a compaction. Everything below is built from the signed-off spec. Scenes are pure vector SVG with CSS animation only.</p>
+
+<h2>Live preview</h2>
+<p class="lead">Drag the slider. The scene, the app colours and the readout blend continuously. App colours move in 10 steps (see the strip under the preview).</p>
+
+<div class="controls">
+  <div class="sl">
+    <span class="small">Context</span>
+    <input id="lv" type="range" min="0" max="100" value="45" aria-label="Context percent">
+    <span class="lvl" id="lvn">45%</span>
+  </div>
+  <div class="seg" role="group" aria-label="Mode">
+    <button id="mDay" aria-pressed="true">Day (light)</button>
+    <button id="mNight" aria-pressed="false">Night (dark)</button>
+  </div>
+  <button class="btn" id="bTurn">Next turn (+8)</button>
+  <button class="btn" id="bBolt">Flash a bolt</button>
+  <button class="btn" id="bClear">Compaction: play clearing</button>
+  <button class="btn" id="bNone">No reading yet</button>
+</div>
+<div class="scale"><span>0 clear</span><span>30 clouds</span><span>55 rain</span><span>85 storm</span><span>100</span></div>
+
+<div class="pv" id="pv">
+  <div class="sky" id="pvSky"></div>
+  <div class="stage">
+    <div class="conv">
+      <div class="bub u">Can you tidy the sidebar spacing? It feels cramped.</div>
+      <div class="bub a">Done. I tightened the gaps to 8px and fixed the clipped label in <code>Sidebar.tsx</code>.<small>Want me to run the tests next?</small></div>
+    </div>
+    <div class="box"><span>Reply to Claude...</span><div class="send">&#8593;</div></div>
+    <div class="hint"><span>Enter to send &middot; Shift+Enter for a new line</span><span class="ro" id="ro"><i>&#9728;</i>45% context</span></div>
+  </div>
+</div>
+<div class="meta">
+  <span>Band: <b id="band"></b></span>
+  <span>Ambience: <b id="amb"></b></span>
+  <span>Scene size: <b id="sz"></b></span>
+  <span>Text contrast (lowest of primary on the three surfaces): <b id="ctr"></b></span>
+</div>
+<div class="chips"><span class="small">App colours, 10 steps (surface, card, accent). Current step is outlined:</span></div>
+<div class="chips" style="margin-top:6px"><div class="sw" id="sw"></div></div>
+<p class="small" id="sceneNote" style="margin-top:8px"></p>
+
+<h2>Five moments, day and night</h2>
+<p class="lead">Same weather in both modes. The clearing panels play once when they load (use Replay). Rain, drifting cloud and glow keep moving slowly; with reduced motion each panel is a still picture at the right level.</p>
+<div class="rowh"><h3>Day (light mode)</h3></div>
+<div class="grid" id="gDay"></div>
+<div class="rowh"><h3>Night (dark mode)</h3></div>
+<div class="grid" id="gNight"></div>
+
+<h2>Sound legend (text only)</h2>
+<div class="two">
+<div class="card">
+<h3>Ambience, 4 presets</h3>
+<table>
+<tr><th>Level</th><th>Preset</th><th>Sky</th></tr>
+<tr><td>0-29%</td><td>Calm wind</td><td>Clear</td></tr>
+<tr><td>30-54%</td><td>Wind</td><td>Clouds building</td></tr>
+<tr><td>55-84%</td><td>Rain</td><td>Grey, raining</td></tr>
+<tr><td>85-100%</td><td>Storm with distant thunder</td><td>Thunderstorm</td></tr>
+</table>
+<p class="small">Presets crossfade at the boundaries. Ambience plays only after the speaker button is pressed. <code>/weather sound off</code> silences all theme sound.</p>
+</div>
+<div class="card">
+<h3>Soft cues follow the weather</h3>
+<table>
+<tr><th>Moment</th><th>Cue</th></tr>
+<tr><td>You send, under 55%</td><td>Dry tick</td></tr>
+<tr><td>You send, 55% and up</td><td>Raindrop</td></tr>
+<tr><td>Reply done, 85% and up</td><td>Low thunder</td></tr>
+<tr><td>Compaction</td><td>Soft rising chime, landing with the clearing</td></tr>
+</table>
+<p class="small">Readout icons: &#9728; 0-29, &#9925; 30-54, &#127783; 55-84, &#9928; 85-100.</p>
+</div>
+</div>
+
+<h2>UX copy</h2>
+<div class="two">
+<div class="card"><h3>Prompt hint line</h3><ul>
+<li><b>Normal:</b> <code>&#127783; 71% context</code></li>
+<li><b>No reading yet:</b> <code>&#9728; no reading yet</code> (clear sky)</li>
+<li><b>After compaction:</b> readout drops to the new level, for example <code>&#9728; 28% context</code></li>
+</ul></div>
+<div class="card"><h3>/weather command</h3><ul>
+<li><code>/weather</code> shows: "Context 71%, rain. Sound is on."</li>
+<li><code>/weather sound off</code> replies: "Weather sound is off. Cues and ambience are silent."</li>
+<li><code>/weather sound on</code> replies: "Weather sound is on. Press the speaker to hear it."</li>
+<li>If the scene cannot draw, the app keeps a plain ground at the same level colour and the hint line still shows.</li>
+</ul></div>
+</div>
+</div>
+
+<script>
+/* ---------- helpers ---------- */
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const sm=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
+const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const toHex=a=>'#'+a.map(v=>Math.round(clamp(v,0,255)).toString(16).padStart(2,'0')).join('');
+const mix=(a,b,t)=>{const A=hx(a),B=hx(b);return toHex(A.map((v,i)=>v+(B[i]-v)*t))};
+const ramp=(st,x)=>{if(x<=st[0][0])return st[0][1];for(let i=1;i<st.length;i++){if(x<=st[i][0])return mix(st[i-1][1],st[i][1],(x-st[i-1][0])/(st[i][0]-st[i-1][0]))}return st[st.length-1][1]};
+const lum=h=>{const[r,g,b]=hx(h).map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)});return .2126*r+.7152*g+.0722*b};
+const cr=(a,b)=>{const x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+const T0=performance.now();
+const ph=per=>(-((performance.now()-T0)/1000%per)).toFixed(2);
+
+/* ---------- sky palettes (level 0..100) ---------- */
+const P={
+ d:{top:[[0,'#3f8fdc'],[30,'#6aa3d8'],[55,'#8798a8'],[75,'#5c6a7a'],[92,'#2d3744'],[100,'#262e39']],
+    hz:[[0,'#bfe4f6'],[30,'#d0e2ea'],[55,'#b2bbc2'],[75,'#8c979f'],[92,'#565f6a'],[100,'#4c545e']],
+    hi:[[0,'#ffffff'],[30,'#f6f8fa'],[55,'#d4d9de'],[75,'#a6aeb8'],[92,'#6a7480'],[100,'#626b77']],
+    lo:[[0,'#dce9f4'],[30,'#c3cfda'],[55,'#9aa5b0'],[75,'#707b88'],[92,'#38414c'],[100,'#323a44']],
+    deep:[[0,'#5e8f5d'],[30,'#5f8a62'],[55,'#4d6a5b'],[75,'#3a4f4f'],[92,'#25343a'],[100,'#222f35']]},
+ n:{top:[[0,'#0a1433'],[30,'#101b3c'],[55,'#161f33'],[75,'#12181f'],[92,'#090c12'],[100,'#080b10']],
+    hz:[[0,'#2c4478'],[30,'#2b3d62'],[55,'#2a3545'],[75,'#232b36'],[92,'#161b23'],[100,'#141820']],
+    hi:[[0,'#56679a'],[30,'#47557c'],[55,'#3a4559'],[75,'#2d3644'],[92,'#232b36'],[100,'#20272f']],
+    lo:[[0,'#2d3a62'],[30,'#252f50'],[55,'#212a3b'],[75,'#19202b'],[92,'#10151d'],[100,'#0e131a']],
+    deep:[[0,'#12233a'],[55,'#0d1826'],[92,'#070b10'],[100,'#060a0e']]}
+};
+
+/* ---------- app colours: 10 steps, warm -> cool grey ---------- */
+const APP={
+ d:{s0:['#f3e6c8','#d9dee4'],s1:['#fbf3df','#e9edf1'],s2:['#f4d9a8','#cfd8e2'],t1:['#2a2118','#1a2027'],t2:['#4a4033','#343c46'],ac:['#b35a14','#4a6f93'],on:['#ffffff','#ffffff']},
+ n:{s0:['#1f1710','#12171d'],s1:['#2a2017','#1a2028'],s2:['#3a2a1b','#243040'],t1:['#f3e9d6','#e8edf3'],t2:['#d8cdb8','#cbd3dd'],ac:['#e0903f','#7ea6cc'],on:['#1c1208','#0c1218']}
+};
+function palette(L,night){
+  const step=Math.round(L/100*9),t=step/9,A=night?APP.n:APP.d,o={step};
+  for(const k in A)o[k]=mix(A[k][0],A[k][1],t);
+  return o;
+}
+
+/* ---------- scene generator (output is a plain SVG string) ---------- */
+const CL=[[130,95,.75,-40,.5],[600,70,.9,-40,.5],[380,120,1,5,1],[650,150,1.2,20,1],[200,170,1.3,30,1],[480,60,1.4,40,1],[90,60,1.6,55,1],[330,40,1.9,62,1],[700,40,1.8,66,1],[520,100,2,72,1],[160,130,2.1,76,1]];
+const PUFF=[[-62,8,70,24,'l'],[0,12,92,24,'l'],[62,8,68,22,'l'],[-42,-12,52,30,'h'],[8,-26,62,38,'h'],[56,-10,48,28,'h'],[-6,-6,82,28,'m']];
+let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const STAR=[[],[],[]];
+for(let i=0;i<40;i++){const x=Math.round(rnd()*800),y=Math.round(rnd()*250),r=(.6+rnd()*1).toFixed(1);STAR[i%3].push(`<circle cx="${x}" cy="${y}" r="${r}"/>`)}
+let TREES='';for(let x=-10;x<820;x+=26){const w=18+Math.round(rnd()*12),h=22+Math.round(rnd()*34);TREES+=`M${x} 472l${w/2} -${h}l${w/2} ${h}z`}
+const RB=['#e5534b','#f08a3c','#f2cf4a','#6cbf5a','#4aa3d8','#5f6ad0','#9a5fc4'];
+const CSS='.dr{animation:dr 60s ease-in-out infinite alternate}.rn{animation:rn 1.2s linear infinite}.gl{animation:gl 11s ease-in-out infinite}.bo{animation:bo 20s ease-in-out infinite}.tw{animation:tw 8s ease-in-out infinite}.sh{animation:sh 9s ease-in-out infinite alternate}.o1{animation:o1 6s ease-out 1.5s backwards}.o2{animation:o2 9s ease-in forwards}.o3{animation:o3 5s ease-out}'+
+'@keyframes dr{from{transform:translateX(-26px)}to{transform:translateX(26px)}}@keyframes rn{from{transform:translateY(-64px)}to{transform:translateY(0)}}@keyframes gl{0%{opacity:0}6%{opacity:1}14%{opacity:.2}20%{opacity:.7}32%,100%{opacity:0}}@keyframes bo{0%,100%{opacity:0}3%{opacity:1}9%{opacity:0}}@keyframes tw{0%,100%{opacity:.35}50%{opacity:1}}@keyframes sh{from{opacity:.7}to{opacity:1}}@keyframes o1{from{opacity:0}}@keyframes o2{from{opacity:.9;transform:translateX(0)}to{opacity:0;transform:translateX(260px)}}@keyframes o3{from{opacity:.3}}@keyframes bs{0%,100%{opacity:0}30%{opacity:1}}'+
+'@media (prefers-reduced-motion:reduce){.m{animation:none!important}}';
+
+function scene(L,night,o){
+  const p=o.id,C=!!o.clearing,K=night?P.n:P.d;
+  const top=ramp(K.top,L),hz=ramp(K.hz,L),hi=ramp(K.hi,L),lo=ramp(K.lo,L),deep=ramp(K.deep,L);
+  const g=sm(20,90,L),rain=sm(50,76,L)*(.5+.5*sm(70,92,L));
+  const sunO=C?1:1-sm(35,82,L),glowI=sm(80,92,L),boltI=sm(86,94,L);
+  const f=n=>(+n).toFixed(2);
+  const sx=C?110:95, mx=715, cy=95;
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${o.alt}"><style>${CSS}</style><defs>`;
+  s+=`<linearGradient id="${p}k" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset=".72" stop-color="${hz}"/><stop offset="1" stop-color="${mix(hz,night?'#2a3a60':'#ffeccc',.5)}"/></linearGradient>`;
+  for(const [n,c] of [['h',hi],['l',lo]])s+=`<radialGradient id="${p}${n}"><stop offset="0" stop-color="${c}" stop-opacity=".95"/><stop offset=".55" stop-color="${c}" stop-opacity=".7"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;
+  const rg=(id,c,a)=>`<radialGradient id="${p}${id}"><stop offset="0" stop-color="${c}" stop-opacity="${a}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;
+  s+=rg('sg',night?'#9fb4ff':'#fff0bd',.95)+rg('wg',night?'#3d5da0':'#ffd49a',.9)+rg('lg',night?'#c6d4ff':'#fff4d0',.95)+rg('vg','#000000',0).replace('stop-opacity="0"/></r','stop-opacity="0"/><stop offset="1" stop-color="#05080c" stop-opacity=".7"/></r').replace('<stop offset="1" stop-color="#000000" stop-opacity="0"/>','');
+  const vline=(id,c,a)=>`<linearGradient id="${p}${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset=".5" stop-color="${c}" stop-opacity="${a}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient>`;
+  const hzc=night?mix(hz,'#6a86c0',.25):mix(hz,'#ffffff',.35);
+  s+=vline('z',hzc,1);
+  const slab=mix(lo,'#000000',night?.25:.2);
+  s+=`<linearGradient id="${p}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${slab}" stop-opacity="1"/><stop offset="1" stop-color="${slab}" stop-opacity="0"/></linearGradient>`;
+  s+=`<linearGradient id="${p}x" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${night?'#b8c8ff':'#fff6d0'}" stop-opacity=".5"/><stop offset="1" stop-color="${night?'#b8c8ff':'#fff6d0'}" stop-opacity="0"/></linearGradient>`;
+  s+=`<pattern id="${p}r1" width="36" height="64" patternUnits="userSpaceOnUse"><path d="M10 6l-4 16M28 30l-4 16M18 50l-3 11" stroke="${night?'#a9bddb':'#e6eef5'}" stroke-width="1.2" stroke-linecap="round" fill="none"/></pattern>`;
+  s+=`<pattern id="${p}r2" width="52" height="64" patternUnits="userSpaceOnUse"><path d="M14 4l-6 24M40 34l-6 24" stroke="${night?'#a9bddb':'#e6eef5'}" stroke-width="1.8" stroke-linecap="round" fill="none"/></pattern>`;
+  s+=`<g id="${p}c">`;
+  for(const [dx,dy,rx,ry,k] of PUFF)s+=`<ellipse cx="${dx}" cy="${dy}" rx="${rx}" ry="${ry}" fill="url(#${p}${k=='l'?'l':'h'})"${k=='m'?' opacity=".8"':''}/>`;
+  s+='</g></defs>';
+  s+=`<rect width="800" height="500" fill="url(#${p}k)"/>`;
+  const wg=(night?.4:.55)*(1-sm(0,45,L));
+  if(wg>.02)s+=`<ellipse cx="400" cy="330" rx="540" ry="130" fill="url(#${p}wg)" opacity="${f(wg)}"/>`;
+  if(night){
+    const so=(1-sm(15,60,L))*.85+.0;
+    if(so>.02){s+=`<g fill="#e8eeff" opacity="${f(so)}">${STAR[0].join('')}`;
+      for(let i=1;i<3;i++)s+=`<g class="tw m" style="animation-delay:${i*-2.7}s;animation-duration:${6+i*2}s">${STAR[i].join('')}</g>`;
+      s+='</g>'}
+  }
+  if(sunO>.02){
+    if(night){
+      s+=`<g opacity="${f(sunO)}"><circle cx="${mx}" cy="${cy}" r="170" fill="url(#${p}sg)"/><circle cx="${mx}" cy="${cy}" r="25" fill="#f2efdc"/><circle cx="${mx-8}" cy="${cy-5}" r="5" fill="#d9d6c2" opacity=".6"/><circle cx="${mx+7}" cy="${cy+8}" r="7" fill="#d9d6c2" opacity=".45"/><circle cx="${mx+9}" cy="${cy-9}" r="3" fill="#d9d6c2" opacity=".5"/></g>`;
+    }else{
+      s+=`<g opacity="${f(sunO)}"><circle cx="${sx}" cy="${cy}" r="210" fill="url(#${p}sg)"/><circle cx="${sx}" cy="${cy}" r="32" fill="#fff6d2"/><circle cx="${sx}" cy="${cy}" r="44" fill="#fff6d2" opacity=".35"/></g>`;
+    }
+  }
+  if(C)s+=`<circle class="o1 m" cx="${night?mx:sx}" cy="${cy}" r="280" fill="url(#${p}sg)" opacity=".55" style="animation-delay:.6s"/>`;
+  /* clouds */
+  const gs=.75+.45*g;
+  CL.forEach(([x,y,sc,th,w],i)=>{const op=sm(th,th+35,L)*w;if(op<.02)return;
+    s+=`<g opacity="${f(op)}"><g class="dr m" style="animation-duration:${50+i*9}s;animation-delay:${ph((50+i*9)*2)}s"><use href="#${p}c" transform="translate(${x} ${y}) scale(${f(sc)} ${f(sc*gs)})"/></g></g>`});
+  const slo=sm(48,92,L)*.9;
+  if(slo>.02)s+=`<rect width="800" height="270" fill="url(#${p}b)" opacity="${f(slo)}"/>`;
+  if(C){
+    s+=`<g class="o1 m" style="animation-delay:1s"><g class="sh m" style="animation-delay:${ph(18)}s"><path d="M${night?mx:sx} ${cy} L330 500 L470 500Z" fill="url(#${p}x)" opacity=".5"/><path d="M${night?mx:sx} ${cy} L120 500 L250 500Z" fill="url(#${p}x)" opacity=".4"/><path d="M${night?mx:sx} ${cy} L520 500 L680 500Z" fill="url(#${p}x)" opacity=".35"/></g></g>`;
+    const rc=mix(night?'#2a3350':'#39424d','#000000',.1);
+    s+=`<g class="o2 m" opacity="0" fill="${rc}"><ellipse cx="470" cy="70" rx="300" ry="70"/><ellipse cx="620" cy="110" rx="240" ry="60"/><ellipse cx="330" cy="40" rx="260" ry="50"/></g>`;
+  }
+  if(glowI>.02)s+=`<g opacity="${f(glowI*.85)}"><ellipse class="gl m" cx="300" cy="130" rx="190" ry="80" fill="url(#${p}lg)" opacity="0" style="animation-delay:${o.live?ph(11):-(11-(o.glowIn||2))}s"/><ellipse class="gl m" cx="570" cy="160" rx="160" ry="66" fill="url(#${p}lg)" opacity="0" style="animation-duration:14s;animation-delay:${o.live?ph(14):-(14-(o.glowIn||2)-4)}s"/></g>`;
+  if(boltI>.02)s+=`<g opacity="${f(boltI)}"><g class="bolt bo m" opacity="0" style="animation-delay:${o.live?ph(20):-(20-(o.boltIn||3))}s"><path d="M612 110l-26 62 18 2-34 70 16 2-38 80" fill="none" stroke="#bcd0ff" stroke-opacity=".35" stroke-width="9" stroke-linejoin="round"/><path d="M612 110l-26 62 18 2-34 70 16 2-38 80" fill="none" stroke="#fff7d6" stroke-width="2.6" stroke-linejoin="round"/></g></g>`;
+  const hzo=.45+.3*sm(50,92,L);
+  s+=`<rect y="240" width="800" height="140" fill="url(#${p}z)" opacity="${f(hzo)}"/>`;
+  const far=mix(hz,deep,.3),mid=mix(hz,deep,.6),near=mix(hz,deep,.85),fore=mix(deep,'#000000',.5);
+  s+=`<path d="M0 330C100 290 180 310 280 295S460 270 560 300S720 285 800 300V500H0Z" fill="${far}"/>`;
+  if(C){s+=`<g class="o1 m" style="animation-delay:2.5s">`;RB.forEach((c,i)=>{const r=372-i*6.5;s+=`<path d="M${420-r} 500A${r} ${r} 0 0 1 ${420+r} 500" fill="none" stroke="${c}" stroke-width="6.5" opacity="${night?.2:.5}"/>`});s+='</g>'}
+  s+=`<path d="M0 380C120 340 220 370 330 350S520 330 620 360S740 350 800 360V500H0Z" fill="${mid}"/>`;
+  s+=`<rect y="330" width="800" height="90" fill="url(#${p}z)" opacity="${f(.4+.2*sm(40,90,L))}"/>`;
+  s+=`<path d="M0 440C140 410 260 440 400 425S640 410 800 430V500H0Z" fill="${near}"/>`;
+  if(rain>.01||C){
+    const r1=C?0:rain*.32,r2=C?0:rain*.24;
+    s+=`<rect class="rn m${C?' o3':''}" width="800" height="570" fill="url(#${p}r1)" opacity="${f(r1)}" style="animation-duration:1.5s"/>`;
+    if(C)s+=`<rect class="rn m" width="800" height="570" fill="url(#${p}r1)" opacity="0"/>`;
+  }
+  s+=`<path d="${TREES}" fill="${fore}"/><rect y="470" width="800" height="30" fill="${fore}"/>`;
+  if(rain>.01)s+=`<rect class="rn m" width="800" height="570" fill="url(#${p}r2)" opacity="${f(rain*.24)}" style="animation-duration:1s"/>`;
+  const vg=sm(40,95,L)*.55;
+  if(vg>.02)s+=`<rect width="800" height="500" fill="url(#${p}vg)" opacity="${f(vg)}"/>`;
+  return s+'</svg>';
+}
+
+/* ---------- text helpers ---------- */
+const icon=L=>L<30?'☀':L<55?'⛅':L<85?'🌧':'⛈';
+const band=L=>L<30?'Clear':L<55?'Clouds building':L<85?'Rain':'Thunderstorm';
+const amb=L=>L<30?'Calm wind':L<55?'Wind':L<85?'Rain':'Storm, distant thunder';
+const kb=n=>(n/1000).toFixed(1)+'k chars';
+
+/* ---------- panels ---------- */
+const PAN=[
+ {L:10,t:'10% - clear',d:'Clear sky. Warm sun and a couple of thin wisps. Calm.',n:'Clear night. Moon and stars over deep blue hills.'},
+ {L:45,t:'45% - clouds building',d:'Clouds are building. The sun is softer and the light is cooler.',n:'Cloud drifts across the sky. Stars start to hide.'},
+ {L:70,t:'70% - rain',d:'Grey sky and a steady, low-contrast rain. The hills turn hazy.',n:'Dark cloud and quiet rain. The moon is gone.'},
+ {L:92,t:'92% - thunderstorm',d:'Dark thunderstorm. Light glows inside the clouds, and now and then one slow bolt.',n:'The same storm in near-dark. Glow in the clouds and a rare slow bolt.',s:1},
+ {L:28,t:'Clearing, after compaction',d:'The storm moves off, the sun breaks through and a rainbow fades in. Then the sky settles at the new level.',n:'The cloud parts, moonlight falls in shafts and a faint moonbow appears.',c:1}
+];
+function mkPanel(host,pn,night,idx){
+  const el=document.createElement('div');el.className='pn';
+  const pal=palette(pn.L,night);
+  const alt=(night?'Night: ':'Day: ')+pn.t;
+  const draw=()=>{const sky=el.querySelector('.sky');const svg=scene(pn.L,night,{id:'q'+idx+(night?'n':'d'),alt,clearing:pn.c,boltIn:3,glowIn:1.5});sky.innerHTML=svg;el.querySelector('.sz').textContent='Scene: '+kb(svg.length)};
+  el.innerHTML=`<div class="fr"><div class="sky"></div><span class="badge">${pn.t}</span>${pn.c?'<button class="rp">Replay</button>':''}<span class="chip" style="--cs:${pal.s0};--ct:${pal.t1}">${pn.c?icon(pn.L)+' '+pn.L+'% context':icon(pn.L)+' '+pn.L+'% context'}</span></div><p>${night?pn.n:pn.d}</p><div class="sz"></div>`;
+  host.appendChild(el);draw();
+  const rp=el.querySelector('.rp');if(rp)rp.onclick=draw;
+}
+PAN.forEach((p,i)=>{mkPanel(document.getElementById('gDay'),p,false,i);mkPanel(document.getElementById('gNight'),p,true,i)});
+
+/* ---------- live preview ---------- */
+const $=id=>document.getElementById(id);
+let night=false,clearing=false,noRead=false;
+function render(){
+  const L=+$('lv').value;
+  const o={id:'pv',alt:'Live preview sky',clearing,live:true};
+  const svg=scene(clearing?28:L,night,o);
+  $('pvSky').innerHTML=svg;
+  const pal=palette(clearing?28:L,night),el=$('pv');
+  for(const k of ['s0','s1','s2','t1','t2','ac','on'])el.style.setProperty('--'+k,pal[k]);
+  const Lr=clearing?28:L;
+  $('lvn').textContent=(clearing?28:L)+'%';
+  $('ro').innerHTML=noRead?'<i>☀</i>no reading yet':`<i>${icon(Lr)}</i>${Lr}% context`;
+  $('band').textContent=noRead?'Clear (no reading)':clearing?'Clearing, then settles at 28%':band(Lr);
+  $('amb').textContent=amb(Lr);
+  $('sz').textContent=kb(svg.length);
+  const cs=Math.min(cr(pal.t1,pal.s0),cr(pal.t1,pal.s1),cr(pal.t1,pal.s2)),c2=Math.min(cr(pal.t2,pal.s0),cr(pal.t2,pal.s1),cr(pal.t2,pal.s2));
+  $('ctr').textContent=cs.toFixed(1)+':1 (secondary '+c2.toFixed(1)+':1)';
+  $('sceneNote').textContent=clearing?'Clearing moment: plays once (about 9 seconds), then the scene follows the new level. Move the slider to leave it.':'';
+  const sw=$('sw');sw.innerHTML='';
+  for(let i=0;i<10;i++){const t=i/9,A=night?APP.n:APP.d;const d=document.createElement('div');d.style.background=mix(A.s1[0],A.s1[1],t);d.className=i===pal.step?'on':'';d.innerHTML=`<i style="background:${mix(A.ac[0],A.ac[1],t)}"></i>`;d.style.boxShadow=`inset 0 -12px 0 ${mix(A.s2[0],A.s2[1],t)}`;sw.appendChild(d)}
+}
+$('lv').addEventListener('input',()=>{clearing=false;noRead=false;render()});
+const setMode=n=>{night=n;$('mDay').setAttribute('aria-pressed',!n);$('mNight').setAttribute('aria-pressed',n);render()};
+$('mDay').onclick=()=>setMode(false);$('mNight').onclick=()=>setMode(true);
+$('bClear').onclick=()=>{clearing=true;noRead=false;render()};
+$('bNone').onclick=()=>{clearing=false;noRead=true;$('lv').value=0;render()};
+$('bBolt').onclick=()=>{clearing=false;noRead=false;if(+$('lv').value<90)$('lv').value=92;render();const b=document.querySelector('#pvSky .bolt');if(b){b.style.animation='none';void b.getBoundingClientRect();b.style.animation='bs 2.6s ease-in-out 1'}};
+$('bTurn').onclick=()=>{clearing=false;noRead=false;const a=+$('lv').value,z=Math.min(100,a+8),t0=performance.now();(function st(t){const k=clamp((t-t0)/2200),e=k*k*(3-2*k);$('lv').value=Math.round(a+(z-a)*e);render();if(k<1)requestAnimationFrame(st)})(t0)};
+render();
+</script>
+</body>
+</html>
