@@ -2,7 +2,8 @@
 
 import type { ThemeBackdropGlass, ThemeSetArgs } from 'claude-code'
 
-import { bandOf } from './level.js'
+import { bandOf, isMoment } from './level.js'
+import type { Weather } from './level.js'
 import { colorsOfStep, stepOf } from './palette.js'
 import { soundFor } from './sound.js'
 
@@ -18,6 +19,14 @@ export const LIGHT_GLASS: ThemeBackdropGlass = { opacity: 0.45, blur: 10 }
 
 /** The level from which the app's default glass returns (rain and storm). */
 export const GLASS_LIMIT = 55
+
+/**
+ * Whether the app's default glass holds at `now` (AC14): while a clearing from rain
+ * or storm plays, the storm is still fading behind the text. A clearing that starts
+ * under the glass limit has no storm to fade, so its glass does not change.
+ */
+export const isHoldingAt = (w: Pick<Weather, 'isClearing' | 'prev' | 'since'>, now: number): boolean =>
+  w.isClearing && w.prev >= GLASS_LIMIT && isMoment(w, now)
 
 /**
  * The glass Desktop frosts its panels with over the sky: `LIGHT_GLASS`, or

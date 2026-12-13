@@ -6,14 +6,10 @@ import { expect, test } from 'claude-code/testing'
 import { contrast, luminance } from './color.js'
 import { bandOf, MOMENT_MS } from './level.js'
 import { colorsOfStep, STEPS, textContrast } from './palette.js'
-import { buildScene } from './scene.js'
 import { presetOf, soundFor } from './sound.js'
 import {
-  BACKDROP, dayHalf, elementsWith, hintProps, keyframes, measure, nightHalf, opacityOf, propsOf, pulses, rig, run,
+  BACKDROP, dayHalf, elementsWith, hintProps, keyframes, measure, nightHalf, opacityOf, propsOf, pulses, rig, run, scene,
 } from './test-kit.js'
-
-const scene = (level: number, prev = level, isClearing = false): string =>
-  buildScene({ level, prev, isClearing, alt: 'The sky' })
 
 /** First stop colour of the day sky gradient (`dnk`: the top of the sky). */
 const skyTop = (svg: string): string => {

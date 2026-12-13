@@ -102,22 +102,16 @@ const CSS =
 
 const f = (n: number): string => n.toFixed(2)
 
-/** One full look (defs and picture) for a level, in one mode, ids prefixed `p`. */
-function look(L: number, night: boolean, p: string, C: boolean, lite = false): string {
-  const K = night ? NIGHT_SKY : DAY_SKY
-  const top = ramp(K.top, L)
-  const hz = ramp(K.hz, L)
-  const hi = ramp(K.hi, L)
-  const lo = ramp(K.lo, L)
-  const deep = ramp(K.deep, L)
-  const g = sm(20, 90, L)
-  const rain = sm(50, 76, L) * (0.5 + 0.5 * sm(70, 92, L))
-  const sunO = 1 - sm(35, 82, L)
-  const glowI = sm(80, 92, L)
-  const boltI = sm(86, 94, L)
-  const sx = 95
-  const mx = 715
-  const cy = 95
+// The sun and moon sit at fixed spots; the clearing's rays start from them too.
+const SX = 95
+const MX = 715
+const CY = 95
+
+type Colors = { top: string; hz: string; hi: string; lo: string; deep: string }
+
+// Gradients, rain patterns and the cloud puff shared by the layers below.
+function defsLayer(c: Colors, night: boolean, p: string): string {
+  const { top, hz, hi, lo } = c
   // The fading old layer is a picture of where the sky was: no glow, bolt or twinkle.
   const sky = night ? '#b8c8ff' : '#fff6d0'
   const rainC = night ? '#a9bddb' : '#e6eef5'
@@ -125,12 +119,12 @@ function look(L: number, night: boolean, p: string, C: boolean, lite = false): s
 
   s += `<linearGradient id="${p}k" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset=".72" stop-color="${hz}"/><stop offset="1" stop-color="${mix(hz, night ? '#2a3a60' : '#ffeccc', 0.5)}"/></linearGradient>`
 
-  for (const [n, c] of [['h', hi], ['l', lo]] as const) {
-    s += `<radialGradient id="${p}${n}"><stop offset="0" stop-color="${c}" stop-opacity=".95"/><stop offset=".55" stop-color="${c}" stop-opacity=".7"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`
+  for (const [n, col] of [['h', hi], ['l', lo]] as const) {
+    s += `<radialGradient id="${p}${n}"><stop offset="0" stop-color="${col}" stop-opacity=".95"/><stop offset=".55" stop-color="${col}" stop-opacity=".7"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>`
   }
 
-  const rg = (id: string, c: string, a: number): string =>
-    `<radialGradient id="${p}${id}"><stop offset="0" stop-color="${c}" stop-opacity="${a}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`
+  const rg = (id: string, col: string, a: number): string =>
+    `<radialGradient id="${p}${id}"><stop offset="0" stop-color="${col}" stop-opacity="${a}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>`
 
   s += rg('sg', night ? '#9fb4ff' : '#fff0bd', 0.95)
   s += rg('wg', night ? '#3d5da0' : '#ffd49a', 0.9)
@@ -153,48 +147,73 @@ function look(L: number, night: boolean, p: string, C: boolean, lite = false): s
     s += `<ellipse cx="${dx}" cy="${dy}" rx="${rx}" ry="${ry}" fill="url(#${p}${k === 'l' ? 'l' : 'h'})"${k === 'm' ? ' opacity=".8"' : ''}/>`
   }
 
-  s += '</g></defs>'
-  s += `<rect width="800" height="500" fill="url(#${p}k)"/>`
+  return s + '</g></defs>'
+}
 
+// The sky gradient and, low on the horizon, the warm glow that fades by level 45.
+function skyLayer(L: number, night: boolean, p: string): string {
+  let s = `<rect width="800" height="500" fill="url(#${p}k)"/>`
   const wg = (night ? 0.5 : 0.55) * (1 - sm(0, 45, L))
 
   if (wg > 0.02) {
     s += `<ellipse cx="400" cy="330" rx="540" ry="130" fill="url(#${p}wg)" opacity="${f(wg)}"/>`
   }
 
+  return s
+}
+
+// Night's stars: one steady group, two twinkling; they fade out between 20 and 65.
+function starsLayer(L: number, night: boolean): string {
+  if (!night) {
+    return ''
+  }
+
+  const so = 1 - sm(20, 65, L)
+
+  if (so <= 0.02) {
+    return ''
+  }
+
+  let s = `<g fill="#e8eeff" opacity="${f(so)}">${(STAR[0] ?? []).join('')}`
+
+  for (let i = 1; i < 3; i++) {
+    s += `<g class="tw m" style="animation-delay:${i * -2.7}s;animation-duration:${6 + i * 2}s">${(STAR[i] ?? []).join('')}</g>`
+  }
+
+  return s + '</g>'
+}
+
+// The sun by day or the moon by night, dimming as the sky closes in.
+function sunMoonLayer(L: number, night: boolean, p: string): string {
+  const sunO = 1 - sm(35, 82, L)
+
+  if (sunO <= 0.02) {
+    return ''
+  }
+
   if (night) {
-    const so = 1 - sm(20, 65, L)
-
-    if (so > 0.02) {
-      s += `<g fill="#e8eeff" opacity="${f(so)}">${(STAR[0] ?? []).join('')}`
-
-      for (let i = 1; i < 3; i++) {
-        s += `<g class="tw m" style="animation-delay:${i * -2.7}s;animation-duration:${6 + i * 2}s">${(STAR[i] ?? []).join('')}</g>`
-      }
-
-      s += '</g>'
-    }
+    return `<g opacity="${f(sunO)}"><circle cx="${MX}" cy="${CY}" r="240" fill="url(#${p}sg)"/><circle cx="${MX}" cy="${CY}" r="34" fill="#f7f4e4"/><circle cx="${MX}" cy="${CY}" r="46" fill="#f7f4e4" opacity=".18"/><circle cx="${MX - 11}" cy="${CY - 7}" r="7" fill="#d9d6c2" opacity=".55"/><circle cx="${MX + 10}" cy="${CY + 11}" r="9" fill="#d9d6c2" opacity=".4"/><circle cx="${MX + 12}" cy="${CY - 12}" r="4" fill="#d9d6c2" opacity=".45"/></g>`
   }
 
-  if (sunO > 0.02) {
-    if (night) {
-      s += `<g opacity="${f(sunO)}"><circle cx="${mx}" cy="${cy}" r="240" fill="url(#${p}sg)"/><circle cx="${mx}" cy="${cy}" r="34" fill="#f7f4e4"/><circle cx="${mx}" cy="${cy}" r="46" fill="#f7f4e4" opacity=".18"/><circle cx="${mx - 11}" cy="${cy - 7}" r="7" fill="#d9d6c2" opacity=".55"/><circle cx="${mx + 10}" cy="${cy + 11}" r="9" fill="#d9d6c2" opacity=".4"/><circle cx="${mx + 12}" cy="${cy - 12}" r="4" fill="#d9d6c2" opacity=".45"/></g>`
-    } else {
-      s += `<g opacity="${f(sunO)}"><circle cx="${sx}" cy="${cy}" r="210" fill="url(#${p}sg)"/><circle cx="${sx}" cy="${cy}" r="32" fill="#fff6d2"/><circle cx="${sx}" cy="${cy}" r="44" fill="#fff6d2" opacity=".35"/></g>`
-    }
-  }
+  return `<g opacity="${f(sunO)}"><circle cx="${SX}" cy="${CY}" r="210" fill="url(#${p}sg)"/><circle cx="${SX}" cy="${CY}" r="32" fill="#fff6d2"/><circle cx="${SX}" cy="${CY}" r="44" fill="#fff6d2" opacity=".35"/></g>`
+}
 
-  // The clearing's sun (or moon) breaks through and fades again; at rest it is gone,
-  // so a still picture shows the new level's own sky.
-  if (C) {
-    const bx = night ? mx : 110
-    const disc = night ? '#f2efdc' : '#fff6d2'
+// The clearing's sun (or moon) breaks through and fades again; at rest it is gone,
+// so a still picture shows the new level's own sky.
+function clearingSunLayer(night: boolean, p: string): string {
+  const bx = night ? MX : 110
+  const disc = night ? '#f2efdc' : '#fff6d2'
 
-    s += `<g class="o4 m" opacity="0"><circle cx="${bx}" cy="${cy}" r="210" fill="url(#${p}sg)"/><circle cx="${bx}" cy="${cy}" r="${night ? 34 : 32}" fill="${disc}"/></g>`
-    s += `<circle class="o1 m" cx="${bx}" cy="${cy}" r="280" fill="url(#${p}sg)" opacity="0" style="animation-delay:.6s"/>`
-  }
+  return (
+    `<g class="o4 m" opacity="0"><circle cx="${bx}" cy="${CY}" r="210" fill="url(#${p}sg)"/><circle cx="${bx}" cy="${CY}" r="${night ? 34 : 32}" fill="${disc}"/></g>` +
+    `<circle class="o1 m" cx="${bx}" cy="${CY}" r="280" fill="url(#${p}sg)" opacity="0" style="animation-delay:.6s"/>`
+  )
+}
 
-  const gs = 0.75 + 0.45 * g
+// Drifting clouds, each appearing at its own level and thickening with it.
+function cloudsLayer(L: number, p: string): string {
+  const gs = 0.75 + 0.45 * sm(20, 90, L)
+  let s = ''
 
   CLOUDS.forEach(([x, y, sc, th, w], i) => {
     const op = sm(th, th + 35, L) * w
@@ -209,19 +228,31 @@ function look(L: number, night: boolean, p: string, C: boolean, lite = false): s
     s += `<g opacity="${f(op)}"><g class="dr m" style="animation-duration:${per}s;animation-delay:${delay.toFixed(1)}s"><use href="#${p}c" transform="translate(${x} ${y}) scale(${f(sc)} ${f(sc * gs)})"/></g></g>`
   })
 
+  return s
+}
+
+// A dark slab of overcast across the top of the sky.
+function overcastLayer(L: number, p: string): string {
   const slo = sm(48, 92, L) * 0.9
 
-  if (slo > 0.02) {
-    s += `<rect width="800" height="270" fill="url(#${p}b)" opacity="${f(slo)}"/>`
-  }
+  return slo > 0.02 ? `<rect width="800" height="270" fill="url(#${p}b)" opacity="${f(slo)}"/>` : ''
+}
 
-  if (C) {
-    s += `<g class="rb m" opacity="0" style="animation-delay:1s"><g class="sh m"><path d="M${night ? mx : sx} ${cy} L330 500 L470 500Z" fill="url(#${p}x)" opacity=".5"/><path d="M${night ? mx : sx} ${cy} L120 500 L250 500Z" fill="url(#${p}x)" opacity=".4"/><path d="M${night ? mx : sx} ${cy} L520 500 L680 500Z" fill="url(#${p}x)" opacity=".35"/></g></g>`
+// The clearing's shafts of light, and the storm cloud that slides away.
+function clearingSkyLayer(night: boolean, p: string): string {
+  const rc = mix(night ? '#2a3350' : '#39424d', '#000000', 0.1)
 
-    const rc = mix(night ? '#2a3350' : '#39424d', '#000000', 0.1)
+  return (
+    `<g class="rb m" opacity="0" style="animation-delay:1s"><g class="sh m"><path d="M${night ? MX : SX} ${CY} L330 500 L470 500Z" fill="url(#${p}x)" opacity=".5"/><path d="M${night ? MX : SX} ${CY} L120 500 L250 500Z" fill="url(#${p}x)" opacity=".4"/><path d="M${night ? MX : SX} ${CY} L520 500 L680 500Z" fill="url(#${p}x)" opacity=".35"/></g></g>` +
+    `<g class="o2 m" opacity="0" fill="${rc}"><ellipse cx="470" cy="70" rx="300" ry="70"/><ellipse cx="620" cy="110" rx="240" ry="60"/><ellipse cx="330" cy="40" rx="260" ry="50"/></g>`
+  )
+}
 
-    s += `<g class="o2 m" opacity="0" fill="${rc}"><ellipse cx="470" cy="70" rx="300" ry="70"/><ellipse cx="620" cy="110" rx="240" ry="60"/><ellipse cx="330" cy="40" rx="260" ry="50"/></g>`
-  }
+// Flashes of glow in the clouds, then the bolt itself; the fading old layer has neither.
+function lightningLayer(L: number, p: string, lite: boolean): string {
+  const glowI = sm(80, 92, L)
+  const boltI = sm(86, 94, L)
+  let s = ''
 
   if (!lite && glowI > 0.02) {
     s += `<g opacity="${f(glowI * 0.85)}"><ellipse class="gl m" cx="300" cy="130" rx="190" ry="80" fill="url(#${p}lg)" opacity="0" style="animation-delay:-9s"/><ellipse class="gl m" cx="570" cy="160" rx="160" ry="66" fill="url(#${p}lg)" opacity="0" style="animation-duration:14s;animation-delay:-8s"/></g>`
@@ -231,54 +262,101 @@ function look(L: number, night: boolean, p: string, C: boolean, lite = false): s
     s += `<g opacity="${f(boltI)}"><g class="bo m" opacity="0" style="animation-delay:-17s"><path d="M612 110l-26 62 18 2-34 70 16 2-38 80" fill="none" stroke="#bcd0ff" stroke-opacity=".35" stroke-width="9" stroke-linejoin="round"/><path d="M612 110l-26 62 18 2-34 70 16 2-38 80" fill="none" stroke="#fff7d6" stroke-width="2.6" stroke-linejoin="round"/></g></g>`
   }
 
+  return s
+}
+
+// The haze band over the horizon and the farthest hill.
+function farHillLayer(L: number, p: string, c: Colors): string {
   const hzo = 0.45 + 0.3 * sm(50, 92, L)
 
-  s += `<rect y="240" width="800" height="140" fill="url(#${p}z)" opacity="${f(hzo)}"/>`
+  return (
+    `<rect y="240" width="800" height="140" fill="url(#${p}z)" opacity="${f(hzo)}"/>` +
+    `<path d="M0 330C100 290 180 310 280 295S460 270 560 300S720 285 800 300V500H0Z" fill="${mix(c.hz, c.deep, 0.3)}"/>`
+  )
+}
 
-  const far = mix(hz, deep, 0.3)
-  const mid = mix(hz, deep, 0.6)
-  const near = mix(hz, deep, 0.85)
-  const fore = mix(deep, '#000000', 0.5)
+// The clearing's rainbow arches in front of the far hill.
+function rainbowLayer(night: boolean): string {
+  let s = `<g class="rb m" opacity="0" style="animation-delay:2.5s">`
 
-  s += `<path d="M0 330C100 290 180 310 280 295S460 270 560 300S720 285 800 300V500H0Z" fill="${far}"/>`
+  RAINBOW.forEach((c, i) => {
+    const r = 372 - i * 6.5
 
-  if (C) {
-    s += `<g class="rb m" opacity="0" style="animation-delay:2.5s">`
-    RAINBOW.forEach((c, i) => {
-      const r = 372 - i * 6.5
+    s += `<path d="M${420 - r} 500A${r} ${r} 0 0 1 ${420 + r} 500" fill="none" stroke="${c}" stroke-width="6.5" opacity="${night ? 0.2 : 0.5}"/>`
+  })
 
-      s += `<path d="M${420 - r} 500A${r} ${r} 0 0 1 ${420 + r} 500" fill="none" stroke="${c}" stroke-width="6.5" opacity="${night ? 0.2 : 0.5}"/>`
-    })
-    s += '</g>'
+  return s + '</g>'
+}
+
+// The middle and near hills, with a second haze band between them.
+function nearHillsLayer(L: number, p: string, c: Colors): string {
+  return (
+    `<path d="M0 380C120 340 220 370 330 350S520 330 620 360S740 350 800 360V500H0Z" fill="${mix(c.hz, c.deep, 0.6)}"/>` +
+    `<rect y="330" width="800" height="90" fill="url(#${p}z)" opacity="${f(0.4 + 0.2 * sm(40, 90, L))}"/>` +
+    `<path d="M0 440C140 410 260 440 400 425S640 410 800 430V500H0Z" fill="${mix(c.hz, c.deep, 0.85)}"/>`
+  )
+}
+
+// How hard it rains at a level: nothing before 50, a downpour past 76.
+const rainOf = (L: number): number => sm(50, 76, L) * (0.5 + 0.5 * sm(70, 92, L))
+
+// The storm's rain thins out as the sky clears: the group fades, the rain in it
+// keeps falling (one animation per element, so neither overrides the other).
+function clearingRainLayer(p: string): string {
+  return `<g class="o3 m" opacity="0"><rect class="rn m" width="800" height="570" fill="url(#${p}r1)" style="animation-duration:1.5s"/></g>`
+}
+
+// The level's own rain: a fine sheet behind the trees (`back`) or a coarse one in front.
+function rainLayer(L: number, p: string, lite: boolean, back: boolean): string {
+  const rain = rainOf(L)
+
+  if (rain <= 0.01 || lite) {
+    return ''
   }
 
-  s += `<path d="M0 380C120 340 220 370 330 350S520 330 620 360S740 350 800 360V500H0Z" fill="${mid}"/>`
-  s += `<rect y="330" width="800" height="90" fill="url(#${p}z)" opacity="${f(0.4 + 0.2 * sm(40, 90, L))}"/>`
-  s += `<path d="M0 440C140 410 260 440 400 425S640 410 800 430V500H0Z" fill="${near}"/>`
+  return back
+    ? `<rect class="rn m" width="800" height="570" fill="url(#${p}r1)" opacity="${f(rain * 0.32)}" style="animation-duration:1.5s"/>`
+    : `<rect class="rn m" width="800" height="570" fill="url(#${p}r2)" opacity="${f(rain * 0.24)}" style="animation-duration:1s"/>`
+}
 
-  if (C) {
-    // The storm's rain thins out as the sky clears: the group fades, the rain in it
-    // keeps falling (one animation per element, so neither overrides the other).
-    s += `<g class="o3 m" opacity="0"><rect class="rn m" width="800" height="570" fill="url(#${p}r1)" style="animation-duration:1.5s"/></g>`
-  }
+// The tree line and the ground in front of everything but the front rain.
+function treesLayer(c: Colors): string {
+  const fore = mix(c.deep, '#000000', 0.5)
 
-  if (rain > 0.01 && !lite) {
-    s += `<rect class="rn m" width="800" height="570" fill="url(#${p}r1)" opacity="${f(rain * 0.32)}" style="animation-duration:1.5s"/>`
-  }
+  return `<path d="${TREES}" fill="${fore}"/><rect y="470" width="800" height="30" fill="${fore}"/>`
+}
 
-  s += `<path d="${TREES}" fill="${fore}"/><rect y="470" width="800" height="30" fill="${fore}"/>`
-
-  if (rain > 0.01 && !lite) {
-    s += `<rect class="rn m" width="800" height="570" fill="url(#${p}r2)" opacity="${f(rain * 0.24)}" style="animation-duration:1s"/>`
-  }
-
+// The darkened edges of a heavy sky.
+function vignetteLayer(L: number, p: string): string {
   const vg = sm(40, 95, L) * 0.55
 
-  if (vg > 0.02) {
-    s += `<rect width="800" height="500" fill="url(#${p}vg)" opacity="${f(vg)}"/>`
-  }
+  return vg > 0.02 ? `<rect width="800" height="500" fill="url(#${p}vg)" opacity="${f(vg)}"/>` : ''
+}
 
-  return s
+/** One full look (defs and picture) for a level, in one mode, ids prefixed `p`. */
+function look(L: number, night: boolean, p: string, C: boolean, lite = false): string {
+  const K = night ? NIGHT_SKY : DAY_SKY
+  const c: Colors = { top: ramp(K.top, L), hz: ramp(K.hz, L), hi: ramp(K.hi, L), lo: ramp(K.lo, L), deep: ramp(K.deep, L) }
+
+  return (
+    defsLayer(c, night, p) +
+    skyLayer(L, night, p) +
+    starsLayer(L, night) +
+    sunMoonLayer(L, night, p) +
+    (C ? clearingSunLayer(night, p) : '') +
+    cloudsLayer(L, p) +
+    overcastLayer(L, p) +
+    (C ? clearingSkyLayer(night, p) : '') +
+    lightningLayer(L, p, lite) +
+    farHillLayer(L, p, c) +
+    (C ? rainbowLayer(night) : '') +
+    nearHillsLayer(L, p, c) +
+    (C ? clearingRainLayer(p) : '') +
+    rainLayer(L, p, lite, true) +
+    treesLayer(c) +
+    rainLayer(L, p, lite, false) +
+    vignetteLayer(L, p)
+  )
 }
 
 export type SceneOptions = {
@@ -292,6 +370,10 @@ export type SceneOptions = {
   alt: string
 }
 
+/** Make text safe inside a double-quoted SVG attribute. */
+const escapeAttr = (t: string): string =>
+  t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
 const round = (n: number): number => Math.round(Math.min(100, Math.max(0, n)))
 
 /** The whole backdrop document for a level, both modes. */
@@ -301,7 +383,7 @@ export function buildScene(o: SceneOptions): string {
   const C = o.isClearing === true
   const settles = C || prev !== level
   const fade = C ? 'fc' : 'fo'
-  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${o.alt}"><style>${CSS}</style>`
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${escapeAttr(o.alt)}"><style>${CSS}</style>`
 
   for (const night of [false, true]) {
     const m = night ? 'n' : 'd'

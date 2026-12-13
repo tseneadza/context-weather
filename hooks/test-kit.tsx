@@ -3,7 +3,9 @@
 
 import { mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import type { SessionMeasureInput, ThemeSetArgs } from 'claude-code'
+import type { SessionCompactInput, SessionMeasureInput, ThemeSetArgs } from 'claude-code'
+
+import { buildScene } from './scene.js'
 
 export const BACKDROP = {
   plugin: 'context-weather',
@@ -11,6 +13,13 @@ export const BACKDROP = {
   requestId: 'sky',
   props: { scene: 'sky', plugin: 'context-weather', glass: false },
 } as const
+
+export const START = { cwd: '/', surface: 'desktop', isInteractive: true } as const
+
+export const COMPACT: SessionCompactInput = { trigger: 'manual', messages: [{ role: 'user', text: 'hi', toolUses: [] }] }
+
+export const scene = (level: number, prev = level, isClearing = false): string =>
+  buildScene({ level, prev, isClearing, alt: 'The sky' })
 
 export const hintProps = (p: { hint?: string; isDraft?: boolean; isWorking?: boolean; tail?: string }) =>
   ({
@@ -42,11 +51,23 @@ export const measure = (percent?: number, changed: SessionMeasureInput['changed'
 
 export type Rig = {
   sets: ThemeSetArgs[]
+  /** With `themeDelay`: the themes in the order their `theme.set` finished. */
+  applied: ThemeSetArgs[]
   logs: string[]
   /** What `$.clock.now()` answers, in ms. */
   now?: number
+  /** How many times the plugin asked `$.clock.now()`. */
+  clockReads: number
   /** Moves the clock on by `ms`. */
   advance?: (ms: number) => void
+  /** Set true to make the weather state write fail when it only records a new `look`. */
+  isLookWriteFailing?: boolean
+  /** Set true to make `$.clock.now()` fail (the hook denies it) while the test says so. */
+  isClockFailing?: boolean
+  /** Set true to make reading the weather state fail while the test says so. */
+  isStateReadFailing?: boolean
+  /** Set to N to let the next N weather state reads work, then fail every one after (a test sets it, then reads). */
+  stateReadsLeft?: number
   /** With `timers: true`: every `$.clock.after` the plugin asked for, oldest first. */
   timers: { ms: number; isFired: boolean }[]
   /**
@@ -67,12 +88,18 @@ type RigOptions = {
   compact?: unknown
   /** What `$.session.usage()` answers instead of the usual shape. */
   usageValue?: unknown
+  /** The rows of a `breakdown` the usage answer carries (`{ id, tokens, kind }`). */
+  breakdown?: unknown[]
   /** `$.session.usage()` throws. */
   usageThrows?: boolean
   /** `$.session.usage()` throws from this call on (1 = the second call). */
   usageFailsAfter?: number
   /** `$.store.get` throws. */
   storeThrows?: boolean
+  /** `$.store.set` throws (reads still work). */
+  storeSetThrows?: boolean
+  /** Hold `theme.set` call `n` (0 = the first) for this many ms before it answers; Infinity never answers. */
+  themeDelay?: (n: number) => number
   /** What theme.set throws (default an Error). */
   themeThrows?: unknown
   /**
@@ -80,11 +107,15 @@ type RigOptions = {
    * its `ms`. Off by default: with no handler the engine's own clock answers.
    */
   timers?: boolean
+  /** What `$.session.surfaces()` answers; unset leaves the engine's own answer. */
+  surfaces?: readonly string[]
+  /** `$.command.register` is refused (the hook denies it). */
+  registerFails?: boolean
 }
 
 /** Registers the engine's side: store, usage, theme.set, measure, compact, and a plain ui.render. */
 export function rig(on: On, o: RigOptions = {}): Rig {
-  const r: Rig = { sets: [], logs: [], timers: [], fire: async () => {} }
+  const r: Rig = { sets: [], applied: [], logs: [], clockReads: 0, timers: [], fire: async () => {} }
   const releases: (() => void)[] = []
 
   if (o.timers) {
@@ -114,16 +145,41 @@ export function rig(on: On, o: RigOptions = {}): Rig {
     on('store.get', () => {
       throw new Error('store is down')
     })
+  } else if (o.storeSetThrows) {
+    mock.store(((name: string, h: never) => (name === 'store.set' ? undefined : (on as any)(name, h))) as unknown as On, o.store)
+    on('store.set', () => {
+      throw new Error('store is read-only')
+    })
   } else {
     mock.store(on, o.store)
   }
-  on('command.register', () => ({ value: { command: 'weather' } }))
+  // A write that changes only `look` (the record that a theme was sent) fails while the test says so.
+  on('state.set', { plugin: 'context-weather', key: 'weather' } as never, ((_: unknown, e: any, next: any) => {
+    if (r.isLookWriteFailing && e.previous && e.value?.value?.look !== e.previous?.value?.look) {
+      return { deny: 'state is read-only' }
+    }
+
+    return next(e)
+  }) as never)
+  on('state.get', { plugin: 'context-weather', key: 'weather' } as never, ((_: unknown, e: any, next: any) =>
+    r.isStateReadFailing || (r.stateReadsLeft !== undefined && r.stateReadsLeft-- <= 0)
+      ? { deny: 'state is unreadable' }
+      : next(e)) as never)
+  on('command.register', () => (o.registerFails ? { deny: 'commands are closed' } : { value: { command: 'weather' } }) as never)
   // The engine's clock, held still unless a test moves it with `r.advance(ms)`.
   r.now = 1_000_000
   r.advance = (ms: number) => {
     r.now = (r.now ?? 0) + ms
   }
-  on('clock.now', () => ({ value: r.now ?? 0 }))
+  on('clock.now', () => {
+    r.clockReads++
+
+    if (r.isClockFailing) {
+      return { deny: 'the clock is down' } as never
+    }
+
+    return { value: r.now ?? 0 }
+  })
   let usageCalls = 0
 
   on('session.usage', () => {
@@ -133,10 +189,29 @@ export function rig(on: On, o: RigOptions = {}): Rig {
       throw new Error('usage is down')
     }
 
-    return { value: (o.usageValue ?? usage(o.percent, o.window)) as never }
+    const base = usage(o.percent, o.window)
+    const value = o.breakdown === undefined ? base : { ...base, context: { ...base.context, breakdown: { categories: o.breakdown } } }
+
+    return { value: (o.usageValue ?? value) as never }
   })
-  on('theme.set', (_, e) => {
+  let themeCalls = 0
+
+  on('theme.set', async (_, e) => {
     r.sets.push(e)
+
+    const wait = o.themeDelay?.(themeCalls++) ?? 0
+
+    if (wait === Infinity) {
+      await new Promise<void>(() => {})
+    }
+
+    if (wait > 0) {
+      const later = (globalThis as unknown as { setTimeout: (f: () => void, ms: number) => void }).setTimeout
+
+      await new Promise<void>(resolve => later(resolve, wait))
+    }
+
+    r.applied.push(e)
 
     if (o.themeFails?.(e)) {
       throw o.themeThrows ?? new Error('this build refuses it')
@@ -144,6 +219,10 @@ export function rig(on: On, o: RigOptions = {}): Rig {
 
     return { value: { isDrawn: true, requestId: 'r' } }
   })
+  if (o.surfaces) {
+    on('session.surfaces', () => ({ value: o.surfaces as never }))
+  }
+
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.measure', (_, e) => ({ changed: e.changed }))
   on('session.compact', () => (o.compact ?? { messages: [{ role: 'user', text: 'summary', toolUses: [] }], tokensAfter: 30000 }) as never)

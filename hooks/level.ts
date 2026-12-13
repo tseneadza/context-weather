@@ -50,6 +50,49 @@ export function normalize(percent: number | undefined | null): number | undefine
   return Math.min(100, Math.max(0, Math.round(percent)))
 }
 
+/**
+ * The fill percent after a compaction: `tokensAfter` over the context window, or
+ * undefined when either is unknown or the window is not a finite number above 0.
+ * Not rounded or clamped: `applyCompaction` normalizes.
+ */
+export function fillAfter(tokensAfter: number | undefined, window: number | undefined): number | undefined {
+  if (tokensAfter === undefined || window === undefined || !Number.isFinite(window) || window <= 0) {
+    return undefined
+  }
+
+  return (tokensAfter / window) * 100
+}
+
+/**
+ * The tokens the window holds besides the messages: every `used` row of a context
+ * breakdown except `messages` (the system prompt, tool schemas, memory files, skills).
+ * Free, buffer and deferred rows are not in the window. A missing breakdown or a row
+ * with a non-finite or negative count adds nothing. A `used` row with no id gives 0 for
+ * the whole breakdown: a remote engine can send rows without ids, and then the messages
+ * row cannot be told apart (counting it would add the conversation on top of `tokensAfter`).
+ */
+export function overheadOf(breakdown: unknown): number {
+  const rows = (breakdown as { categories?: unknown } | null | undefined)?.categories
+
+  if (!Array.isArray(rows)) {
+    return 0
+  }
+
+  let total = 0
+
+  for (const row of rows as { id?: unknown; kind?: unknown; tokens?: unknown }[]) {
+    if (row?.kind === 'used' && typeof row.id !== 'string') {
+      return 0
+    }
+
+    if (row?.kind === 'used' && row.id !== 'messages' && typeof row.tokens === 'number' && Number.isFinite(row.tokens) && row.tokens > 0) {
+      total += row.tokens
+    }
+  }
+
+  return total
+}
+
 export function bandOf(level: number): Band {
   if (level < 30) {
     return 'clear'
@@ -79,8 +122,9 @@ export function readout(w: Pick<Weather, 'level' | 'hasReading'>): string {
 }
 
 /** The `/weather` reply. */
-export function describe(w: Pick<Weather, 'level' | 'hasReading'>, isSoundOn: boolean): string {
-  const sound = isSoundOn ? 'Sound is on.' : 'Sound is off.'
+export function describe(w: Pick<Weather, 'level' | 'hasReading'>, isSoundOn: boolean, isSoundRefused = false): string {
+  const on = isSoundRefused ? 'Sound is on, but this build did not take it, so the theme stays silent.' : 'Sound is on.'
+  const sound = isSoundOn ? on : 'Sound is off.'
 
   return w.hasReading
     ? `Context ${w.level}%, ${nameOf(w.level)}. ${sound}`
@@ -100,9 +144,8 @@ export function describe(w: Pick<Weather, 'level' | 'hasReading'>, isSoundOn: bo
 export function applyReading(w: Weather, percent: number | undefined | null, now = 0): Weather {
   const level = normalize(percent)
 
-  if (level === undefined || (level === w.level && w.hasReading)) {
-    return level === undefined || w.hasReading ? w : { ...w, hasReading: true }
-  }
+  if (level === undefined) return w
+  if (level === w.level && w.hasReading) return w
 
   if (w.isClearing && isMoment(w, now)) {
     return { ...w, level, hasReading: true }
@@ -125,6 +168,3 @@ export function applyCompaction(w: Weather, percent: number | undefined | null, 
 
   return { ...w, level, prev: w.level, hasReading, isClearing: true, since: now }
 }
-
-/** The ambience preset index for a level; it changes only at band edges. */
-export const PRESET: Record<Band, number> = { clear: 0, clouds: 1, rain: 2, storm: 3 }

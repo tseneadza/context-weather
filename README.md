@@ -1,8 +1,8 @@
 # Context Weather
 
-A Claude Code mod (a theme) for the Claude desktop and mobile apps. The background of a session is a painterly sky whose weather follows how full the context window is: clear at the bottom, clouds from 30%, rain from 55%, and a thunderstorm from 85%. After a compaction (or `/clear`) the storm clears: the sun breaks through, a rainbow fades in, and the scene settles at the new level. App colours move from warm and bright to cool grey in ten steps.
+A Claude Code mod (a theme) for the Claude desktop and mobile apps. The background of a session is a painterly sky whose weather follows how full the context window is: clear at the bottom, clouds from 30%, rain from 55%, and a thunderstorm from 85%. After a compaction the storm clears, and so it does on the first reply after `/clear`, when the level drops by 20 points or more: the sun breaks through, a rainbow fades in, and the scene settles at the new level. App colours move from warm and bright to cool grey in ten steps.
 
-Version 0.2.0.
+Version 0.3.0.
 
 ## Install
 
@@ -55,14 +55,27 @@ Sound plays only once the app's speaker button is pressed. It is quiet on purpos
 
 The hint line under the message box ends with the level, for example `⛈ 87% context`. Before the first reply it reads `☀ no reading yet`.
 
-On the desktop and mobile apps the readout replaces the hint line's own text, so the app's "selected text" hint is hidden while the mod is loaded. This was accepted as a trade-off. In the terminal the readout is added after the existing tail. The terminal and editors draw no theme, so there only the readout shows.
+On the desktop and mobile apps the readout is joined to the app's own hint with ` · `. While a reply runs the app's text comes first (`esc to interrupt · ⛈ 87% context`). Otherwise the readout comes first. When the app's hint is empty, only the readout shows. Where the app shows a footer label, the rewritten hint hides its "selected text" hint; this was accepted as a trade-off. In the terminal the readout is added after the existing tail. The terminal and editors draw no theme, so there only the readout shows.
 
 ## /weather
 
-- `/weather` shows the level and the sound setting, for example `Context 71%, rain. Sound is on.`
+- `/weather` shows the level and the sound setting, for example `Context 71%, rain. Sound is on.` Before the first reading it says `No context reading yet, so the sky is clear.` and then the sound setting.
 - `/weather sound off` removes all theme sound. `/weather sound on` restores it. The choice is remembered across sessions, and the app's speaker button still works on top of it.
+- Case and extra spacing are forgiven. Anything else after `/weather` writes nothing and replies `Usage: /weather, /weather sound on, /weather sound off.`
 
 If a build refuses sound, the mod sets the look without it and `/weather sound on` says so.
+
+The replies are honest about what happened:
+
+- Plain `/weather` says `The weather could not be read just now. Try /weather again in a moment.` when the weather cannot be read.
+- Plain `/weather` says `Sound is on, but this build did not take it, so the theme stays silent.` when sound is on but the build refused it.
+- `/weather sound on` says `Weather sound is on. Press the speaker to hear it.` when the theme took it.
+- `/weather sound on` says `Weather sound is on. It plays in the Claude desktop app; the terminal has no sound.` when the theme took it and every attached surface is the terminal. If the surfaces cannot be listed, or none is attached, you get the speaker reply.
+- `/weather sound on` says `Weather sound is on, but this build did not take it, so the theme stays silent.` when the build refused sound.
+- `/weather sound off` says `Weather sound is off. Cues and ambience are silent.` when the theme took it.
+- `/weather sound off` says `Weather sound is off from now on, but this build did not take the change yet, so the sound already playing may continue.` when the build refused the theme.
+- When the choice cannot be stored, it says `Weather sound could not be saved, so it stays as it was. Try /weather sound on again.` (or `off`) and the setting stays as it was.
+- When the choice is saved but the weather cannot be read, no theme is sent, since a guessed sky would be wrong. It says `Weather sound is on. It takes effect with the next reading.` (or `off`), and the next reading sends the sky with the new choice.
 
 ## Run it during development
 
@@ -84,7 +97,7 @@ Tests need a Claude CLI with `$.theme` (2.1.341 or later; the one bundled with t
 
 ```sh
 claude plugin validate .   # passes
-claude plugin test .       # 145 pass, 0 fail
+claude plugin test .       # 210 pass, 0 fail
 npx -y -p typescript tsc -p .   # type check, exit 0
 ```
 
@@ -93,6 +106,8 @@ npx -y -p typescript tsc -p .   # type check, exit 0
 - `.claude-plugin/plugin.json`: the plugin manifest (name, version, types).
 - `hooks/hooks.json`: points the engine at `hooks/register.tsx`.
 - `hooks/register.tsx`: the hooks. `session.start` (first reading, registers `/weather`, sets the theme), `session.measure` (each reading), `session.compact` (clearing moment), `command.run` (`/weather`), `ui.render` on `Backdrop` (the sky) and `PromptHint` (the readout).
+- `hooks/command.ts`: how `/weather` reads its arguments and what it says back (the usage, could-not-be-read, not-saved, saved-for-next-reading and sound replies). Pure.
+- `hooks/line.ts`: the theme line: sends go out one at a time, in order, and a send waits at most 5 seconds for an earlier one that has not settled. If that earlier send lands after the later one, the current sky is sent once more. Pure.
 - `hooks/level.ts`: the level rules: bands, icons, readout and `/weather` copy, reading and compaction logic, `MOMENT_MS`. Pure.
 - `hooks/look.ts`: builds the one theme for a level and sound choice: colours, scene, glass (`glassFor`) and sound; the look key.
 - `hooks/palette.ts`: the ten colour steps, day and night, through `makeColors`.

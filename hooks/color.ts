@@ -11,20 +11,30 @@ export const sm = (a: number, b: number, x: number): number => {
 
 export type Rgb = [number, number, number]
 
-export const hexToRgb = (hex: string): Rgb => [
-  parseInt(hex.slice(1, 3), 16),
-  parseInt(hex.slice(3, 5), 16),
-  parseInt(hex.slice(5, 7), 16),
-]
+export const hexToRgb = (hex: string): Rgb => {
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) {
+    throw new Error(`hexToRgb: expected "#" plus six hex digits, got ${JSON.stringify(hex)}`)
+  }
+
+  return [
+    parseInt(hex.slice(1, 3), 16),
+    parseInt(hex.slice(3, 5), 16),
+    parseInt(hex.slice(5, 7), 16),
+  ]
+}
 
 export const rgbToHex = (rgb: readonly number[]): string =>
   '#' +
   rgb
-    .map(v =>
-      Math.round(clamp(v, 0, 255))
+    .map(v => {
+      if (!Number.isFinite(v)) {
+        throw new Error(`rgbToHex: channel must be a finite number, got ${v}`)
+      }
+
+      return Math.round(clamp(v, 0, 255))
         .toString(16)
-        .padStart(2, '0'),
-    )
+        .padStart(2, '0')
+    })
     .join('')
 
 /** Linear mix of two six-digit hex colours, `t` 0 (a) to 1 (b). */

@@ -2,21 +2,18 @@
 // plus attacks on the glass rule.
 
 import { expect, test } from 'claude-code/testing'
-import type { SessionCompactInput } from 'claude-code'
 
 import { contrast } from './color.js'
 import { buildScene as buildSceneV01 } from './fixtures/scene-v01.js'
-import { MOMENT_MS } from './level.js'
-import { buildLook, GLASS_LIMIT, glassFor, LIGHT_GLASS, lookKey } from './look.js'
-import { colorsOfStep, STEPS, textContrast } from './palette.js'
+import { MOMENT_MS, nameOf } from './level.js'
+import { buildLook, GLASS_LIMIT, glassFor, isHoldingAt, LIGHT_GLASS, lookKey } from './look.js'
+import { colorsOfStep, STEPS, stepOf, textContrast } from './palette.js'
 import { buildScene } from './scene.js'
-import { dayHalf, elementsWith, keyframes, measure, nightHalf, opacityOf, rig } from './test-kit.js'
+import {
+  BACKDROP, COMPACT, dayHalf, elementsWith, keyframes, measure, nightHalf, opacityOf, propsOf, rig, scene, START,
+} from './test-kit.js'
 
 const LIGHT = { opacity: 0.45, blur: 10 }
-const START = { cwd: '/', surface: 'desktop', isInteractive: true } as const
-const COMPACT: SessionCompactInput = { trigger: 'manual', messages: [{ role: 'user', text: 'hi', toolUses: [] }] }
-const scene = (level: number, prev = level, isClearing = false): string =>
-  buildScene({ level, prev, isClearing, alt: 'The sky' })
 const sceneV01 = (level: number, prev = level, isClearing = false): string =>
   buildSceneV01({ level, prev, isClearing, alt: 'The sky' })
 const backdropOf = (e: { backdrop?: unknown }): Record<string, unknown> => (e.backdrop ?? {}) as Record<string, unknown>
@@ -136,11 +133,15 @@ test('AC14: after a compaction from a storm to a low level, the moment sends no 
   }
 
   // A reading inside the moment: still no glass.
+  const inMoment = r.sets.length
+
   r.advance?.(MOMENT_MS - 1)
   await $.session.measure(measure(16))
   for (const s of r.sets.slice(before)) {
     expect('glass' in backdropOf(s)).toBe(false)
   }
+  // The reading itself: same step as the compaction level, so no theme goes out and nothing is added.
+  expect(r.sets.length).toBe(inMoment)
 
   // After the moment: the next reading sends the light glass.
   const mid = r.sets.length
@@ -149,6 +150,39 @@ test('AC14: after a compaction from a storm to a low level, the moment sends no 
   await $.session.measure(measure(17))
   expect(r.sets.length).toBe(mid + 1)
   expect(backdropOf(r.sets[mid] ?? {}).glass).toEqual(LIGHT)
+})
+
+test('one reading and one compaction each cost exactly one clock.now', async ($, on) => {
+  const r = rig(on, { percent: 92, compact: { messages: [{ role: 'user', text: 's', toolUses: [] }], tokensAfter: 30000 } })
+
+  await $.session.start(START)
+  r.clockReads = 0
+  await $.session.measure(measure(60))
+  expect(r.clockReads).toBe(1)
+  r.clockReads = 0
+  await $.session.compact(COMPACT)
+  expect(r.clockReads).toBe(1)
+})
+
+test('AC14: boundary: the fold and the glass hold agree at since + MOMENT_MS - 1 on one clock reading', async ($, on) => {
+  const r = rig(on, { percent: 92, compact: { messages: [{ role: 'user', text: 's', toolUses: [] }], tokensAfter: 30000 } })
+
+  await $.session.start(START)
+  await $.session.compact(COMPACT)
+  const n = r.sets.length
+
+  // 15 -> 20 crosses a colour step, so the reading builds a new look: exactly one theme.
+  expect(stepOf(20)).not.toBe(stepOf(15))
+  r.advance?.(MOMENT_MS - 1)
+  await $.session.measure(measure(20))
+  expect(r.sets.length).toBe(n + 1)
+  expect('glass' in backdropOf(r.sets[n] ?? {})).toBe(false)
+
+  // One ms later the moment is over: the next look carries the light glass.
+  r.advance?.(1)
+  await $.session.measure(measure(30))
+  expect(r.sets.length).toBe(n + 2)
+  expect(backdropOf(r.sets[n + 1] ?? {}).glass).toEqual(LIGHT)
 })
 
 test('AC14: the moment ends exactly at MOMENT_MS (11999 holds, 12000 releases)', async ($, on) => {
@@ -314,6 +348,20 @@ test('AC14: timer: a reading mid-moment replaces the timer with one for the time
   await r.fire(1)
   expect(r.sets.length).toBe(n + 1)
   expect(backdropOf(r.sets[n] ?? {}).glass).toEqual(LIGHT)
+})
+
+test('AC14: timer: a compaction from a storm that lands at or above the glass limit arms no timer and sends nothing after the moment', async ($, on) => {
+  const r = rig(on, { percent: 92, compact: compactTo(130000), timers: true })
+
+  await $.session.start(START)
+  await $.session.compact(COMPACT)
+  const n = r.sets.length
+
+  expect(hasGlass(r.sets[n - 1] ?? {})).toBe(false)
+  expect(r.timers.length).toBe(0)
+  r.advance?.(MOMENT_MS)
+  await $.session.measure(measure(65))
+  expect(r.sets.length).toBe(n)
 })
 
 test('AC14: timer: a compaction from under 55 schedules no timer', async ($, on) => {
@@ -617,5 +665,123 @@ test('adversarial: opacities in the night scene stay valid (0..1) at every level
         expect(o).toBeLessThanOrEqual(1)
       }
     }
+  }
+})
+
+// ---------------------------------------------------------------- the re-send sweep
+
+const levelsWhere = (key: (level: number) => string): number[] => {
+  const out: number[] = []
+
+  for (let l = 1; l <= 100; l++) {
+    if (key(l) !== key(l - 1)) out.push(l)
+  }
+
+  return out
+}
+const STEP_EDGES = levelsWhere(l => String(stepOf(l)))
+const BAND_EDGES = [30, 55, 85]
+const CHANGE_LEVELS = [6, 17, 28, 30, 39, 50, 55, 62, 73, 84, 85, 95]
+
+test('sweep: the look changes only at the colour-step and band boundaries (sound on)', () => {
+  const union = [...new Set([...STEP_EDGES, ...BAND_EDGES])].sort((a, b) => a - b)
+
+  expect(levelsWhere(l => lookKey(l, true))).toEqual(union)
+  expect(levelsWhere(l => lookKey(l, true))).toEqual(CHANGE_LEVELS)
+})
+
+test('sweep: sound off changes at the same levels; holding adds no glass-only change at 55', () => {
+  expect(levelsWhere(l => lookKey(l, false))).toEqual(CHANGE_LEVELS)
+  // Holding keeps the default glass at every level, so 55 changes only because the band does.
+  expect(levelsWhere(l => lookKey(l, true, true))).toEqual(CHANGE_LEVELS)
+  expect(stepOf(54)).toBe(stepOf(55))
+  expect(lookKey(54, true, true).split(':')[3]).toBe(lookKey(55, true, true).split(':')[3])
+})
+
+test('sweep: readings 0..100 in order send one theme per change level, plus the session start', async ($, on) => {
+  const r = rig(on, { percent: 0 })
+
+  await $.session.start(START)
+  expect(r.sets).toHaveLength(1)
+
+  for (let p = 1; p <= 100; p++) {
+    await $.session.measure(measure(p))
+  }
+
+  expect(r.sets).toHaveLength(CHANGE_LEVELS.length + 1)
+})
+
+// ---------------------------------------------------------------- a redraw reads the clock only when it can matter
+
+test('a Backdrop draw at rest costs 0 clock reads; a settle and a clearing still read it and play', async ($, on) => {
+  const r = rig(on, { percent: 10 })
+  const draw = async (): Promise<string> => {
+    const ui = await $.ui.mount({ ...BACKDROP, surface: 'desktop' })
+    const svg = String(propsOf<{ source: string }>(await ui.drawn()).source)
+
+    await ui.unmount()
+
+    return svg
+  }
+  const sky = (level: number, prev: number, isClearing: boolean): string =>
+    buildScene({ level, prev, isClearing, alt: `The sky: ${nameOf(level)}` })
+
+  await $.session.start(START)
+
+  // At rest: no clock read, and the markup is the sky at rest.
+  r.clockReads = 0
+  expect(await draw()).toBe(sky(10, 10, false))
+  expect(r.clockReads).toBe(0)
+
+  // A settle (the level changes): the draw reads the clock and plays the move.
+  await $.session.measure(measure(40))
+  r.clockReads = 0
+  expect(await draw()).toBe(sky(40, 10, false))
+  expect(r.clockReads).toBe(1)
+
+  // After the moment it draws at rest again.
+  r.advance?.(MOMENT_MS)
+  expect(await draw()).toBe(sky(40, 40, false))
+
+  // A clearing (a drop of 20+): reads the clock and plays, then rests.
+  await $.session.measure(measure(5))
+  r.clockReads = 0
+  expect(await draw()).toBe(sky(5, 40, true))
+  expect(r.clockReads).toBe(1)
+  r.advance?.(MOMENT_MS)
+  expect(await draw()).toBe(sky(5, 5, false))
+})
+
+test('AC14: timer: an unreadable weather inside the timer path is logged once, does not throw, and a later reading sends the light glass', async ($, on) => {
+  const r = rig(on, { percent: 92, compact: compactTo(30000), timers: true })
+
+  await $.session.start(START)
+  await $.session.compact(COMPACT)
+  r.advance?.(MOMENT_MS)
+  r.isStateReadFailing = true
+
+  const n = r.sets.length
+
+  await r.fire()
+  expect(r.logs.filter(l => l.startsWith('context-weather: the glass after the clearing was not sent'))).toHaveLength(1)
+  expect(r.sets.length).toBe(n)
+
+  r.isStateReadFailing = false
+  await $.session.measure(measure(16))
+  expect(backdropOf(r.sets[r.sets.length - 1] ?? {}).glass).toEqual(LIGHT)
+})
+
+test('AC14: isHoldingAt holds only a clearing from 55 or more, for MOMENT_MS from since', () => {
+  const since = 1_000
+
+  expect(isHoldingAt({ isClearing: false, prev: 90, since }, since)).toBe(false)
+  expect(isHoldingAt({ isClearing: true, prev: 54, since }, since)).toBe(false)
+
+  for (const prev of [55, 100]) {
+    const w = { isClearing: true, prev, since }
+
+    expect(isHoldingAt(w, since)).toBe(true)
+    expect(isHoldingAt(w, since + MOMENT_MS - 1)).toBe(true)
+    expect(isHoldingAt(w, since + MOMENT_MS)).toBe(false)
   }
 })

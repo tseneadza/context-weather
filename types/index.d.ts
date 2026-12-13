@@ -11,7 +11,7 @@ export type ContextWeatherState = {
   hasReading: boolean
   /** True while the one-shot clearing moment is part of the scene markup. */
   isClearing: boolean
-  /** Key of the theme last sent with $.theme.set (step, band, sound choice). */
+  /** Key of the theme last sent with $.theme.set (step, band, sound choice, glass hold). */
   look: string
   /** When the settle or clearing began, in $.clock.now() ms; 0 before any. */
   since: number

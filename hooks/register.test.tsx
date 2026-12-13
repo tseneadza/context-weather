@@ -1,32 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
-import type { SessionMeasureInput, ThemeSetArgs } from 'claude-code'
+import type { ThemeSetArgs } from 'claude-code'
 
-const BACKDROP = {
-  plugin: 'context-weather',
-  component: 'Backdrop',
-  requestId: 'sky',
-  props: { scene: 'sky', plugin: 'context-weather', glass: false },
-} as const
-
-const HINT = {
-  plugin: 'context-weather',
-  component: 'PromptHint',
-  requestId: 'hint',
-  props: { isDraft: false, isWorking: false, hint: 'Enter to send' },
-} as const
-
-const run = (args: string) => ({
-  command: 'weather',
-  args,
-  origin: { kind: 'composer' },
-  presentation: { isFullscreen: false, columns: 80 },
-}) as const
-
-const usage = (percent?: number) => ({
-  startedAt: 0,
-  context: { window: 200000, ...(percent === undefined ? {} : { percent }) },
-  rateLimits: [],
-})
+import { BACKDROP, hintProps, measure, run, usage } from './test-kit.js'
 
 test('the first reading sets the theme with a scene and sound, and the hint shows the level', async ($, on) => {
   const sets: ThemeSetArgs[] = []
@@ -58,7 +33,7 @@ test('the first reading sets the theme with a scene and sound, and the hint show
   expect(sets[0]?.sound?.ambience).toBeDefined()
 
   for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
-    const ui = await $.ui.mount({ ...HINT, surface })
+    const ui = await $.ui.mount({ ...hintProps({}), surface })
 
     const line = (await ui.find({ type: 'Text', text: /87% context/ }))?.text
 
@@ -127,12 +102,6 @@ test('/weather shows the level and /weather sound off sets the theme without sou
 
   await $.command.run(run('sound on'))
   expect(sets[sets.length - 1]?.sound).toBeDefined()
-})
-
-const measure = (percent?: number): SessionMeasureInput => ({
-  context: { window: 200000, ...(percent === undefined ? {} : { percent }) },
-  rateLimits: [],
-  changed: ['context'],
 })
 
 test('readings re-set the theme only when its look changes, and a compaction plays the clearing', async ($, on) => {

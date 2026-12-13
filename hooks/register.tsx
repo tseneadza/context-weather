@@ -1,9 +1,11 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import { applyCompaction, applyReading, describe, INITIAL, isMoment, MOMENT_MS, nameOf, normalize, readout } from './level.js'
+import { notSavedReply, parseWeather, READ_FAILED, savedForNextReply, soundReply, USAGE } from './command.js'
+import { applyCompaction, applyReading, describe, fillAfter, INITIAL, isMoment, MOMENT_MS, nameOf, normalize, overheadOf, readout } from './level.js'
 import type { Weather } from './level.js'
-import { buildLook, GLASS_LIMIT, lookKey, SCENE } from './look.js'
+import { inLine, newLine } from './line.js'
+import { buildLook, glassFor, isHoldingAt, lookKey, SCENE } from './look.js'
 import { buildScene } from './scene.js'
 
 const PLUGIN = 'context-weather'
@@ -13,74 +15,159 @@ const SOUND_KEY = 'sound'
 // version stored, which outlives a reload.
 const weather = atom({ plugin: 'context-weather', key: 'weather' } as const, INITIAL, { shape: 'weather-2' })
 
-/** Sound is on unless the person turned it off; the choice outlives sessions. */
-const isSoundOn = async ($: EngineInterface): Promise<boolean> => (await $.store.get(SOUND_KEY)) !== 'off'
+/**
+ * What this loaded copy remembers between events; `register` starts it over.
+ * `isReadFailureLogged`: an unreadable store was logged. `isSoundRefusalLogged`: a refused sound
+ * was logged (every new look still tries the full theme once, but the refusal is logged once per
+ * loaded copy, even if the sound is accepted later and refused again). `isSoundRefused`: the last
+ * theme that wanted sound was sent without it. `release`: the timer that sends the theme again
+ * when a holding clearing ends, so the lighter glass returns without waiting for the next
+ * reading; a reload drops it, and the next reading still sends the right glass. `line`:
+ * the theme line (hooks/line.ts): sends go out in order, and one that finishes late is sent again.
+ */
+const fresh = () => ({
+  isReadFailureLogged: false,
+  isSoundRefusalLogged: false,
+  isSoundRefused: false,
+  release: undefined as Timer | undefined,
+  line: newLine(),
+})
+
+let copy = fresh()
+
+/** A store that cannot be read costs the person the sound choice only: the default (on) applies. */
+async function isSoundOn($: EngineInterface): Promise<boolean> {
+  try {
+    return (await $.store.get(SOUND_KEY)) !== 'off'
+  } catch (error) {
+    if (!copy.isReadFailureLogged) {
+      copy.isReadFailureLogged = true
+      $.ui.log(`context-weather: the sound choice could not be read, using the default: ${String(error)}`)
+    }
+
+    return true
+  }
+}
 
 /**
- * The timer that sends the theme again when a holding clearing ends, so the
- * lighter glass returns without waiting for the next reading. A module value: a
- * reload drops it, and the next reading still sends the right glass.
+ * Cancels the old release timer and, while a clearing holds the default glass,
+ * schedules the re-sync that lets the lighter glass return when the moment ends.
+ * When the level is itself at or above the glass limit, no lighter glass returns: no timer.
  */
-let release: Timer | undefined
+function armRelease($: EngineInterface, w: Weather, now: number, isHolding: boolean): void {
+  copy.release?.cancel()
+  copy.release = undefined
+
+  if (!isHolding || glassFor(w.level, false) === undefined) {
+    return
+  }
+
+  copy.release = $.clock.after(Math.max(0, w.since + MOMENT_MS - now), () => {
+    copy.release = undefined
+    read($, weather)
+      .then(cur => syncTheme($, cur, false))
+      .catch(error => $.ui.log(`context-weather: the glass after the clearing was not sent: ${String(error)}`))
+  })
+}
+
+/**
+ * Sets the look's `full`; a build that refuses `sound` throws, so log it and set `quiet`
+ * instead. Returns whether the sound part was applied, or undefined when the
+ * theme was refused outright.
+ */
+async function setTheme($: EngineInterface, { full, quiet }: ReturnType<typeof buildLook>, wantsSound: boolean): Promise<boolean | undefined> {
+  try {
+    await $.theme.set(full)
+
+    if (wantsSound) {
+      copy.isSoundRefused = false
+    }
+
+    return wantsSound
+  } catch (error) {
+    if (!wantsSound) {
+      $.ui.log(`context-weather: the theme was refused: ${String(error)}`)
+
+      return undefined
+    }
+
+    if (!copy.isSoundRefusalLogged) {
+      copy.isSoundRefusalLogged = true
+      $.ui.log(`context-weather: this build refused the sound, setting the look without it: ${String(error)}`)
+    }
+  }
+
+  try {
+    await $.theme.set(quiet)
+    copy.isSoundRefused = true
+
+    return false
+  } catch (again) {
+    $.ui.log(`context-weather: the theme was refused: ${String(again)}`)
+
+    return undefined
+  }
+}
 
 /**
  * Sends the theme for the current weather in one $.theme.set, unless the look
- * (colour step, band, sound choice) is the one already sent. A build that
- * refuses `sound` throws: log it and set the look again without sound.
- * Returns whether the sound part was applied.
+ * (colour step, band, glass, sound choice) is the one already sent. A build
+ * that refuses `sound` throws: log it and set the look again without sound.
+ * Returns whether the sound part was applied, or undefined when the theme was refused outright.
  */
-async function syncTheme($: EngineInterface, w: Weather, isForced: boolean): Promise<boolean> {
+function syncTheme(
+  $: EngineInterface,
+  w: Weather,
+  isForced: boolean,
+  readAt?: number,
+): Promise<boolean | undefined> {
+  // Each send waits for the one before it and reads the weather again at its turn,
+  // so the last send always carries the latest state.
+  return inLine(
+    copy.line,
+    async () => sendTheme($, await read($, weather).catch(() => w), isForced, readAt),
+    (ms, fn) => $.clock.after(ms, fn),
+    () => $.ui.log('context-weather: a theme send did not finish; later sends go ahead without it'),
+    // The earlier send finished after the wait gave up on it: it may have landed last, so send the latest again.
+    () =>
+      void syncTheme($, w, true).catch(error =>
+        $.ui.log(`context-weather: the theme could not be sent again after a late send: ${String(error)}`),
+      ),
+  )
+}
+
+async function sendTheme(
+  $: EngineInterface,
+  w: Weather,
+  isForced: boolean,
+  readAt?: number,
+): Promise<boolean | undefined> {
   const wantsSound = await isSoundOn($)
-  const now = await $.clock.now()
-  // While a clearing from rain or storm plays, the app's default glass holds (AC14):
-  // the storm is still fading behind the text. A clearing that starts under the
-  // glass limit has no storm to fade, so its glass does not change.
-  const isHolding = w.isClearing && w.prev >= GLASS_LIMIT && isMoment(w, now)
+  // The caller's reading of the clock when it has one: one host round-trip per event.
+  const now = readAt ?? (await $.clock.now())
+  const isHolding = isHoldingAt(w, now)
   const key = lookKey(w.level, wantsSound, isHolding)
 
-  release?.cancel()
-  release = undefined
-
-  if (isHolding) {
-    release = $.clock.after(Math.max(0, w.since + MOMENT_MS - now), () => {
-      release = undefined
-      read($, weather)
-        .then(cur => syncTheme($, cur, false))
-        .catch(error => $.ui.log(`context-weather: the glass after the clearing was not sent: ${String(error)}`))
-    })
-  }
+  armRelease($, w, now, isHolding)
 
   if (!isForced && w.look === key) {
     return wantsSound
   }
 
-  const { full, quiet } = buildLook(w.level, wantsSound, isHolding)
-  let isSoundApplied = wantsSound
+  const applied = await setTheme($, buildLook(w.level, wantsSound, isHolding), wantsSound)
 
-  try {
-    await $.theme.set(full)
-  } catch (error) {
-    if (!wantsSound) {
-      $.ui.log(`context-weather: the theme was refused: ${String(error)}`)
-
-      return false
-    }
-
-    $.ui.log(`context-weather: this build refused the sound, setting the look without it: ${String(error)}`)
-    isSoundApplied = false
-
-    try {
-      await $.theme.set(quiet)
-    } catch (again) {
-      $.ui.log(`context-weather: the theme was refused: ${String(again)}`)
-
-      return false
-    }
+  if (applied === undefined) {
+    return undefined
   }
 
-  await update($, weather, cur => ({ ...cur, look: key }))
+  try {
+    await update($, weather, cur => ({ ...cur, look: key }))
+  } catch (error) {
+    // The theme went out: not recording it only means the next reading sends it again.
+    $.ui.log(`context-weather: the look was sent but not recorded, it will be sent again on the next reading: ${String(error)}`)
+  }
 
-  return isSoundApplied
+  return applied
 }
 
 /** One reading of `context.percent` (absent means no reading: clear sky). */
@@ -88,10 +175,14 @@ async function onReading($: EngineInterface, percent: number | undefined): Promi
   const now = await $.clock.now()
   const next = await update($, weather, w => applyReading(w, percent, now))
 
-  await syncTheme($, next, false)
+  await syncTheme($, next, false, now)
 }
 
 export const register: Register = on => {
+  // Cancelling a timer left by an earlier register in this copy is new but harmless.
+  copy.release?.cancel()
+  copy = fresh()
+
   on('session.start', async ($, e, next) => {
     // Whatever fails here, the rest of the chain still starts.
     try {
@@ -154,15 +245,21 @@ export const register: Register = on => {
       let percent: number | undefined
 
       if (result.tokensAfter !== undefined) {
-        const { window } = (await $.session.usage()).context
+        // The kept messages plus what else sits in the window (system prompt, tools, memory, skills).
+        try {
+          const { window, breakdown } = (await $.session.usage({ breakdown: 'summary' })).context
 
-        percent = window > 0 ? (result.tokensAfter / window) * 100 : undefined
+          percent = fillAfter(result.tokensAfter + overheadOf(breakdown), window)
+        } catch (error) {
+          // The compaction still happened: keep the level and play the clearing, as when tokensAfter is absent.
+          $.ui.log(`context-weather: the fill after the compaction could not be estimated: ${String(error)}`)
+        }
       }
 
       const now = await $.clock.now()
       const after = await update($, weather, w => applyCompaction(w, percent, now))
 
-      await syncTheme($, after, false)
+      await syncTheme($, after, false, now)
     } catch (error) {
       $.ui.log(`context-weather: compaction not shown: ${String(error)}`)
     }
@@ -171,32 +268,61 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'weather' }, async ($, e) => {
-    const w = await read($, weather)
-    const words = e.args.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    const command = parseWeather(e.args)
 
-    if (words.length === 0) {
-      return { text: describe(w, await isSoundOn($)) }
+    if (command.kind === 'usage') {
+      return { text: USAGE }
     }
 
-    const choice = words[1]
+    // An unreadable weather still gets a reply, but no theme is sent (a guessed sky could put a clear sky over a storm).
+    let w: Weather | undefined
 
-    if (words[0] === 'sound' && words.length === 2 && (choice === 'on' || choice === 'off')) {
+    try {
+      w = await read($, weather)
+    } catch (error) {
+      $.ui.log(`context-weather: the weather could not be read for /weather: ${String(error)}`)
+    }
+
+    if (command.kind === 'status') {
+      return { text: w ? describe(w, await isSoundOn($), copy.isSoundRefused) : READ_FAILED }
+    }
+
+    const { choice } = command
+
+    try {
       await $.store.set(SOUND_KEY, choice)
+    } catch (error) {
+      $.ui.log(`context-weather: the sound choice was not saved: ${String(error)}`)
 
-      const isApplied = await syncTheme($, w, true)
+      return { text: notSavedReply(choice) }
+    }
 
-      if (choice === 'off') {
-        return { text: 'Weather sound is off. Cues and ambience are silent.' }
-      }
+    let isApplied: boolean | undefined
 
-      return {
-        text: isApplied
-          ? 'Weather sound is on. Press the speaker to hear it.'
-          : 'Weather sound is on, but this build did not take it, so the theme stays silent.',
+    // With the weather unknown, send nothing: a guessed sky would be wrong. The next reading
+    // sends the right sky with the new choice.
+    if (w) {
+      try {
+        isApplied = await syncTheme($, w, true)
+      } catch (error) {
+        $.ui.log(`context-weather: the theme was not sent after the sound change: ${String(error)}`)
       }
     }
 
-    return { text: 'Usage: /weather, /weather sound on, /weather sound off.' }
+    let hasApp = true
+
+    if (w && choice === 'on' && isApplied) {
+      try {
+        const surfaces = await $.session.surfaces()
+
+        // An empty list says nothing is attached right now, not that only a terminal is: keep today's reply.
+        hasApp = surfaces.length === 0 || surfaces.some(s => s !== 'terminal')
+      } catch {
+        // Not knowing the surfaces keeps today's reply (hasApp stays true); nothing to log.
+      }
+    }
+
+    return { text: w ? soundReply(choice, isApplied, hasApp) : savedForNextReply(choice) }
   })
 
   on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
@@ -211,8 +337,9 @@ export const register: Register = on => {
     const { Svg } = $.ui.resolve(e)
     const w = await read($, weather)
     // Once the settle or clearing has played, draw the sky at rest, so a later redraw
-    // (a resize, a remount, a mode switch) doesn't play it again.
-    const isPlaying = isMoment(w, await $.clock.now())
+    // (a resize, a remount, a mode switch) doesn't play it again. At rest nothing can play,
+    // so the clock is read only when the answer can change what is drawn.
+    const isPlaying = (w.prev !== w.level || w.isClearing) && isMoment(w, await $.clock.now())
     const alt = `The sky: ${w.hasReading ? nameOf(w.level) : 'clear'}`
 
     return (
@@ -233,7 +360,9 @@ export const register: Register = on => {
     const text = readout(w)
 
     if (e.surface === 'terminal') {
-      return next({ ...e, props: { ...e.props, tail: e.props.tail ? `${e.props.tail} · ${text}` : text } })
+      const own = (e.props.tail ?? '').trim()
+
+      return next({ ...e, props: { ...e.props, tail: own ? `${own} · ${text}` : text } })
     }
 
     // Desktop and mobile don't draw `tail` yet (types: "no other surface draws it yet"),

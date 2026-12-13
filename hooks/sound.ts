@@ -150,8 +150,11 @@ const CHIME: ThemeCue = {
   reverb: 0.2,
 }
 
-/** The ambience preset for a band, 0 (calm wind) to 3 (storm). */
-export const presetOf = (level: number): number => ['clear', 'clouds', 'rain', 'storm'].indexOf(bandOf(level))
+// Typed by band, so a band added to `Band` without a preset is a type error.
+const PRESET: Record<Band, number> = { clear: 0, clouds: 1, rain: 2, storm: 3 }
+
+/** The ambience preset for a level's band, 0 (calm wind) to 3 (storm). */
+export const presetOf = (level: number): number => PRESET[bandOf(level)]
 
 /** Everything the theme's `sound` holds at a level: ambience plus cues that follow the weather. */
 export function soundFor(level: number): ThemeSound {
