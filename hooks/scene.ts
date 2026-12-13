@@ -19,11 +19,11 @@ const DAY_SKY: Ramps = {
 }
 
 const NIGHT_SKY: Ramps = {
-  top: [[0, '#0a1433'], [30, '#101b3c'], [55, '#161f33'], [75, '#12181f'], [92, '#090c12'], [100, '#080b10']],
-  hz: [[0, '#2c4478'], [30, '#2b3d62'], [55, '#2a3545'], [75, '#232b36'], [92, '#161b23'], [100, '#141820']],
-  hi: [[0, '#56679a'], [30, '#47557c'], [55, '#3a4559'], [75, '#2d3644'], [92, '#232b36'], [100, '#20272f']],
-  lo: [[0, '#2d3a62'], [30, '#252f50'], [55, '#212a3b'], [75, '#19202b'], [92, '#10151d'], [100, '#0e131a']],
-  deep: [[0, '#12233a'], [55, '#0d1826'], [92, '#070b10'], [100, '#060a0e']],
+  top: [[0, '#1a3170'], [30, '#1d2f62'], [55, '#1f2a48'], [75, '#161e2a'], [92, '#0b0f17'], [100, '#090d13']],
+  hz: [[0, '#4a6db0'], [30, '#435d92'], [55, '#38475e'], [75, '#2b3542'], [92, '#1a2029'], [100, '#171c24']],
+  hi: [[0, '#7487c0'], [30, '#62729e'], [55, '#4a566e'], [75, '#36404f'], [92, '#262e39'], [100, '#222a33']],
+  lo: [[0, '#3d4f86'], [30, '#34416c'], [55, '#2a3449'], [75, '#1f2632'], [92, '#12171f'], [100, '#10151c']],
+  deep: [[0, '#1b3456'], [55, '#132235'], [92, '#090e14'], [100, '#070b10']],
 }
 
 // x, y, scale, level where it starts to appear, weight
@@ -52,7 +52,7 @@ const STAR: string[][] = [[], [], []]
 for (let i = 0; i < 40; i++) {
   const x = Math.round(rnd() * 800)
   const y = Math.round(rnd() * 250)
-  const r = (0.6 + rnd() * 1).toFixed(1)
+  const r = ((0.6 + rnd() * 1) * 1.5).toFixed(1)
 
   STAR[i % 3]?.push(`<circle cx="${x}" cy="${y}" r="${r}"/>`)
 }
@@ -90,7 +90,7 @@ const CSS =
   '@keyframes rn{from{transform:translateY(-64px)}to{transform:translateY(0)}}' +
   '@keyframes gl{0%{opacity:0}6%{opacity:1}14%{opacity:.2}20%{opacity:.7}32%,100%{opacity:0}}' +
   '@keyframes bo{0%,100%{opacity:0}3%{opacity:1}9%{opacity:0}}' +
-  '@keyframes tw{0%,100%{opacity:.35}50%{opacity:1}}' +
+  '@keyframes tw{0%,100%{opacity:.55}50%{opacity:1}}' +
   '@keyframes sh{from{opacity:.7}to{opacity:1}}' +
   '@keyframes o1{0%{opacity:0}30%{opacity:.55}100%{opacity:0}}' +
   '@keyframes o4{0%{opacity:0}25%,65%{opacity:1}100%{opacity:0}}' +
@@ -156,14 +156,14 @@ function look(L: number, night: boolean, p: string, C: boolean, lite = false): s
   s += '</g></defs>'
   s += `<rect width="800" height="500" fill="url(#${p}k)"/>`
 
-  const wg = (night ? 0.4 : 0.55) * (1 - sm(0, 45, L))
+  const wg = (night ? 0.5 : 0.55) * (1 - sm(0, 45, L))
 
   if (wg > 0.02) {
     s += `<ellipse cx="400" cy="330" rx="540" ry="130" fill="url(#${p}wg)" opacity="${f(wg)}"/>`
   }
 
   if (night) {
-    const so = (1 - sm(15, 60, L)) * 0.85
+    const so = 1 - sm(20, 65, L)
 
     if (so > 0.02) {
       s += `<g fill="#e8eeff" opacity="${f(so)}">${(STAR[0] ?? []).join('')}`
@@ -178,7 +178,7 @@ function look(L: number, night: boolean, p: string, C: boolean, lite = false): s
 
   if (sunO > 0.02) {
     if (night) {
-      s += `<g opacity="${f(sunO)}"><circle cx="${mx}" cy="${cy}" r="170" fill="url(#${p}sg)"/><circle cx="${mx}" cy="${cy}" r="25" fill="#f2efdc"/><circle cx="${mx - 8}" cy="${cy - 5}" r="5" fill="#d9d6c2" opacity=".6"/><circle cx="${mx + 7}" cy="${cy + 8}" r="7" fill="#d9d6c2" opacity=".45"/><circle cx="${mx + 9}" cy="${cy - 9}" r="3" fill="#d9d6c2" opacity=".5"/></g>`
+      s += `<g opacity="${f(sunO)}"><circle cx="${mx}" cy="${cy}" r="240" fill="url(#${p}sg)"/><circle cx="${mx}" cy="${cy}" r="34" fill="#f7f4e4"/><circle cx="${mx}" cy="${cy}" r="46" fill="#f7f4e4" opacity=".18"/><circle cx="${mx - 11}" cy="${cy - 7}" r="7" fill="#d9d6c2" opacity=".55"/><circle cx="${mx + 10}" cy="${cy + 11}" r="9" fill="#d9d6c2" opacity=".4"/><circle cx="${mx + 12}" cy="${cy - 12}" r="4" fill="#d9d6c2" opacity=".45"/></g>`
     } else {
       s += `<g opacity="${f(sunO)}"><circle cx="${sx}" cy="${cy}" r="210" fill="url(#${p}sg)"/><circle cx="${sx}" cy="${cy}" r="32" fill="#fff6d2"/><circle cx="${sx}" cy="${cy}" r="44" fill="#fff6d2" opacity=".35"/></g>`
     }
@@ -190,7 +190,7 @@ function look(L: number, night: boolean, p: string, C: boolean, lite = false): s
     const bx = night ? mx : 110
     const disc = night ? '#f2efdc' : '#fff6d2'
 
-    s += `<g class="o4 m" opacity="0"><circle cx="${bx}" cy="${cy}" r="210" fill="url(#${p}sg)"/><circle cx="${bx}" cy="${cy}" r="${night ? 25 : 32}" fill="${disc}"/></g>`
+    s += `<g class="o4 m" opacity="0"><circle cx="${bx}" cy="${cy}" r="210" fill="url(#${p}sg)"/><circle cx="${bx}" cy="${cy}" r="${night ? 34 : 32}" fill="${disc}"/></g>`
     s += `<circle class="o1 m" cx="${bx}" cy="${cy}" r="280" fill="url(#${p}sg)" opacity="0" style="animation-delay:.6s"/>`
   }
 

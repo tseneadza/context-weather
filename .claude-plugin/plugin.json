@@ -1,6 +1,6 @@
 {
   "name": "context-weather",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A Claude desktop and mobile theme whose sky follows how full the context window is: clear at the bottom, a thunderstorm near the top, clearing after a compaction. Includes soft weather sound and a readout on the prompt hint line.",
   "author": {
     "name": "tseneadza"

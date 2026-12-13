@@ -327,7 +327,7 @@ test('AC6: one document holds the day and the night sky, shown by the colour-sch
   expect(dayHalf(svg)).toContain('fill="#fff6d2"') // the sun
   expect(nightHalf(svg)).not.toContain('fill="#fff6d2"')
   // The same weather at night: the clear-night sky has a moon and stars, the storm none.
-  expect(nightHalf(scene(5))).toContain('fill="#f2efdc"') // the moon
+  expect(nightHalf(scene(5))).toContain('fill="#f7f4e4"') // the moon (v0.2: brighter, AC15)
   expect(nightHalf(scene(5))).toContain('class="tw m"') // twinkling stars
   expect(nightHalf(scene(100))).not.toContain('class="tw m"')
   // Night is darker than day at every level.

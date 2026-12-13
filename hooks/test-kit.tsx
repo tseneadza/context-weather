@@ -47,6 +47,13 @@ export type Rig = {
   now?: number
   /** Moves the clock on by `ms`. */
   advance?: (ms: number) => void
+  /** With `timers: true`: every `$.clock.after` the plugin asked for, oldest first. */
+  timers: { ms: number; isFired: boolean }[]
+  /**
+   * With `timers: true`: resolves timer `i`'s dispatch (default the newest), so the
+   * plugin's callback runs, and waits for that callback's work to settle.
+   */
+  fire: (i?: number) => Promise<void>
 }
 
 type RigOptions = {
@@ -68,11 +75,40 @@ type RigOptions = {
   storeThrows?: boolean
   /** What theme.set throws (default an Error). */
   themeThrows?: unknown
+  /**
+   * Hold every `clock.after` dispatch until the test calls `r.fire(i)`, and record
+   * its `ms`. Off by default: with no handler the engine's own clock answers.
+   */
+  timers?: boolean
 }
 
 /** Registers the engine's side: store, usage, theme.set, measure, compact, and a plain ui.render. */
 export function rig(on: On, o: RigOptions = {}): Rig {
-  const r: Rig = { sets: [], logs: [] }
+  const r: Rig = { sets: [], logs: [], timers: [], fire: async () => {} }
+  const releases: (() => void)[] = []
+
+  if (o.timers) {
+    on('clock.after', async (_, e) => {
+      const timer = { ms: e.ms, isFired: false }
+
+      r.timers.push(timer)
+      await new Promise<void>(resolve => {
+        releases.push(() => {
+          timer.isFired = true
+          resolve()
+        })
+      })
+
+      return { value: undefined }
+    })
+    r.fire = async (i = r.timers.length - 1) => {
+      releases[i]?.()
+      // The callback runs after the dispatch resolves: let its reads and sends settle.
+      const wait = (globalThis as unknown as { setTimeout: (f: () => void, ms: number) => void }).setTimeout
+
+      await new Promise<void>(resolve => wait(resolve, 50))
+    }
+  }
 
   if (o.storeThrows) {
     on('store.get', () => {

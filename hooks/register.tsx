@@ -1,9 +1,9 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import { applyCompaction, applyReading, describe, INITIAL, isMoment, nameOf, normalize, readout } from './level.js'
+import { applyCompaction, applyReading, describe, INITIAL, isMoment, MOMENT_MS, nameOf, normalize, readout } from './level.js'
 import type { Weather } from './level.js'
-import { buildLook, lookKey, SCENE } from './look.js'
+import { buildLook, GLASS_LIMIT, lookKey, SCENE } from './look.js'
 import { buildScene } from './scene.js'
 
 const PLUGIN = 'context-weather'
@@ -17,6 +17,13 @@ const weather = atom({ plugin: 'context-weather', key: 'weather' } as const, INI
 const isSoundOn = async ($: EngineInterface): Promise<boolean> => (await $.store.get(SOUND_KEY)) !== 'off'
 
 /**
+ * The timer that sends the theme again when a holding clearing ends, so the
+ * lighter glass returns without waiting for the next reading. A module value: a
+ * reload drops it, and the next reading still sends the right glass.
+ */
+let release: Timer | undefined
+
+/**
  * Sends the theme for the current weather in one $.theme.set, unless the look
  * (colour step, band, sound choice) is the one already sent. A build that
  * refuses `sound` throws: log it and set the look again without sound.
@@ -24,13 +31,30 @@ const isSoundOn = async ($: EngineInterface): Promise<boolean> => (await $.store
  */
 async function syncTheme($: EngineInterface, w: Weather, isForced: boolean): Promise<boolean> {
   const wantsSound = await isSoundOn($)
-  const key = lookKey(w.level, wantsSound)
+  const now = await $.clock.now()
+  // While a clearing from rain or storm plays, the app's default glass holds (AC14):
+  // the storm is still fading behind the text. A clearing that starts under the
+  // glass limit has no storm to fade, so its glass does not change.
+  const isHolding = w.isClearing && w.prev >= GLASS_LIMIT && isMoment(w, now)
+  const key = lookKey(w.level, wantsSound, isHolding)
+
+  release?.cancel()
+  release = undefined
+
+  if (isHolding) {
+    release = $.clock.after(Math.max(0, w.since + MOMENT_MS - now), () => {
+      release = undefined
+      read($, weather)
+        .then(cur => syncTheme($, cur, false))
+        .catch(error => $.ui.log(`context-weather: the glass after the clearing was not sent: ${String(error)}`))
+    })
+  }
 
   if (!isForced && w.look === key) {
     return wantsSound
   }
 
-  const { full, quiet } = buildLook(w.level, wantsSound)
+  const { full, quiet } = buildLook(w.level, wantsSound, isHolding)
   let isSoundApplied = wantsSound
 
   try {

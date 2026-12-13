@@ -2,7 +2,7 @@
 
 A Claude Code mod (a theme) for the Claude desktop and mobile apps. The background of a session is a painterly sky whose weather follows how full the context window is: clear at the bottom, clouds from 30%, rain from 55%, and a thunderstorm from 85%. After a compaction (or `/clear`) the storm clears: the sun breaks through, a rainbow fades in, and the scene settles at the new level. App colours move from warm and bright to cool grey in ten steps.
 
-Version 0.1.0.
+Version 0.2.0.
 
 ## Install
 
@@ -34,7 +34,8 @@ The theme draws in the desktop and mobile apps. The terminal and editors draw no
 | 85%+ | thunderstorm | ⛈ | dark storm, lightning |
 
 - **Smooth change.** The scene does not switch between named stages. The sky, colours and ambience follow the number. The app sends readings once per turn, so the scene animates from the previous level to the new one (a settle), and with reduced motion it jumps to the end state.
-- **Day and night.** Light mode shows a daytime sky. Dark mode shows the same weather at night, with a moon and a darker storm.
+- **Day and night.** Light mode shows a daytime sky. Dark mode shows the same weather at night, with a bright moon, stars and a darker storm.
+- **Glass that follows the weather.** Desktop frosts its panels over the sky. At clear and cloudy levels (under 55%) the mod asks for a lighter glass, so the sky shows through clearly, in dark mode too. From rain upward, and during a clearing from rain or storm, the app's own glass returns to keep text easy to read over the storm.
 - **Lightning.** In a storm, a soft glow inside the clouds comes every 8–15 seconds, and a rare bolt with a slow fade appears about every 20 seconds.
 - **Clearing after compaction.** A compaction (or a drop of 20+ points between readings, as after `/clear`) plays a short clearing moment for about 12 seconds, then the scene follows the new level. Rain keeps falling during the clearing and the new level keeps its rain.
 - **Colours.** The app's surfaces and accent follow the sky, in both light and dark mode.
@@ -83,7 +84,7 @@ Tests need a Claude CLI with `$.theme` (2.1.341 or later; the one bundled with t
 
 ```sh
 claude plugin validate .   # passes
-claude plugin test .       # 96 pass, 0 fail
+claude plugin test .       # 145 pass, 0 fail
 npx -y -p typescript tsc -p .   # type check, exit 0
 ```
 
@@ -93,13 +94,15 @@ npx -y -p typescript tsc -p .   # type check, exit 0
 - `hooks/hooks.json`: points the engine at `hooks/register.tsx`.
 - `hooks/register.tsx`: the hooks. `session.start` (first reading, registers `/weather`, sets the theme), `session.measure` (each reading), `session.compact` (clearing moment), `command.run` (`/weather`), `ui.render` on `Backdrop` (the sky) and `PromptHint` (the readout).
 - `hooks/level.ts`: the level rules: bands, icons, readout and `/weather` copy, reading and compaction logic, `MOMENT_MS`. Pure.
-- `hooks/look.ts`: builds the one theme for a level and sound choice; the look key.
+- `hooks/look.ts`: builds the one theme for a level and sound choice: colours, scene, glass (`glassFor`) and sound; the look key.
 - `hooks/palette.ts`: the ten colour steps, day and night, through `makeColors`.
 - `hooks/scene.ts`: the sky as a pure-vector SVG, with the settle and clearing animations.
 - `hooks/sound.ts`: the ambience presets and cues.
 - `hooks/color.ts`: colour mixing and easing helpers.
 - `hooks/make-colors.js` and `make-colors.d.ts`: copied unchanged from the plugin-authoring skill.
-- `hooks/*.test.ts(x)`: unit and acceptance tests. `test-kit.tsx` holds the shared test helpers.
+- `hooks/*.test.ts(x)`: unit and acceptance tests. `test-kit.tsx` holds the shared test helpers. `hooks/fixtures/scene-v01.ts` is the v0.1 scene, kept so a test can prove the light-mode sky is unchanged.
 - `types/index.d.ts`: the `$.state` contract. It mirrors `Weather` in `hooks/level.ts`, so change both together and bump the atom's shape tag.
 - `mockups/context-weather-mockup-v1.html`: the approved mockup (v1, 2026-12-12).
+- `mockups/context-weather-mockup-v2-night.html`: the brighter night sky on its own (v2, 2026-12-13), which showed the glass was the real problem.
+- `mockups/context-weather-mockup-v3-glass.html`: the approved glass mockup (v3, 2026-12-13), with live contrast measurements.
 - `docs/CHANGELOG.md`, `docs/GLOSSARY.md`: project history and terms.
