@@ -1,9 +1,10 @@
 {
   "name": "context-weather",
-  "version": "0.3.0",
-  "description": "A Claude desktop and mobile theme whose sky follows how full the context window is: clear at the bottom, a thunderstorm near the top, clearing after a compaction. Includes soft weather sound and a readout on the prompt hint line.",
+  "version": "0.3.1",
+  "description": "A Claude desktop and mobile theme whose sky follows how full the context window is: clear at the bottom, a thunderstorm near the top, clearing after a compaction. Includes soft weather sound and a readout on the prompt hint line. Conceived by Tony Seneadza. Built by Claude Opus 5.5 (high effort).",
   "author": {
-    "name": "tseneadza"
+    "name": "Tony Seneadza",
+    "url": "https://github.com/tseneadza"
   },
   "license": "MIT",
   "types": "./types/index.d.ts"

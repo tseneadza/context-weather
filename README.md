@@ -2,7 +2,7 @@
 
 A Claude Code mod (a theme) for the Claude desktop and mobile apps. The background of a session is a painterly sky whose weather follows how full the context window is: clear at the bottom, clouds from 30%, rain from 55%, and a thunderstorm from 85%. After a compaction the storm clears, and so it does on the first reply after `/clear`, when the level drops by 20 points or more: the sun breaks through, a rainbow fades in, and the scene settles at the new level. App colours move from warm and bright to cool grey in ten steps.
 
-Version 0.3.0.
+Version 0.3.1.
 
 ## Install
 
@@ -121,3 +121,7 @@ npx -y -p typescript tsc -p .   # type check, exit 0
 - `mockups/context-weather-mockup-v2-night.html`: the brighter night sky on its own (v2, 2026-12-13), which showed the glass was the real problem.
 - `mockups/context-weather-mockup-v3-glass.html`: the approved glass mockup (v3, 2026-12-13), with live contrast measurements.
 - `docs/CHANGELOG.md`, `docs/GLOSSARY.md`: project history and terms.
+
+## Credits
+
+Conceived by Tony Seneadza. Built by Claude Opus 5.5 (high effort).

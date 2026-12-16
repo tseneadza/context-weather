@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 — 2026-12-16
+
+- **Credits:** the plugin's description, shown on its Settings page, now ends with "Conceived by Tony Seneadza. Built by Claude Opus 5.5 (high effort)." The README has the same line under Credits. The manifest's author is now Tony Seneadza, with a link to the GitHub profile.
+- The Settings page's "Unknown developer" line is not changed by this: the app sets that line from where the plugin was installed (a GitHub repo through Claude Code), not from the manifest's author.
+
 ## 0.3.0 — 2026-12-13
 
 Two /spice runs (`spice/2026-12-13-0459`, then `spice/2026-12-13-0851` on top of it), 44 changes kept (14 and 30, from the two ledgers), then the second run's review fixes (a late re-send loop and a double count after a compaction).
