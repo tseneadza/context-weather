@@ -2,7 +2,7 @@
 
 A Claude Code mod (a theme) for the Claude desktop and mobile apps. The background of a session is a painterly sky whose weather follows how full the context window is: clear at the bottom, clouds from 30%, rain from 55%, and a thunderstorm from 85%. After a compaction the storm clears, and so it does on the first reply after `/clear`, when the level drops by 20 points or more: the sun breaks through, a rainbow fades in, and the scene settles at the new level. App colours move from warm and bright to cool grey in ten steps.
 
-Version 0.3.1.
+Version 0.3.2.
 
 ## Install
 
@@ -97,7 +97,7 @@ Tests need a Claude CLI with `$.theme` (2.1.341 or later; the one bundled with t
 
 ```sh
 claude plugin validate .   # passes
-claude plugin test .       # 210 pass, 0 fail
+claude plugin test .       # 212 pass, 0 fail
 npx -y -p typescript tsc -p .   # type check, exit 0
 ```
 

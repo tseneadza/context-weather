@@ -2,12 +2,17 @@
   "name": "context-weather",
   "description": "Context Weather: a Claude theme whose sky follows how full the context window is.",
   "owner": {
-    "name": "tseneadza"
+    "name": "Tony Seneadza",
+    "url": "https://github.com/tseneadza"
   },
   "plugins": [
     {
       "name": "context-weather",
-      "source": "./"
+      "source": "./",
+      "author": {
+        "name": "Tony Seneadza",
+        "url": "https://github.com/tseneadza"
+      }
     }
   ]
 }

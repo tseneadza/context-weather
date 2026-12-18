@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 — 2026-12-18
+
+- **Developer name in the marketplace:** the marketplace file now names Tony Seneadza as its owner and as the plugin's author, with a link to the GitHub profile. The Settings list already showed "By Tony Seneadza" from the plugin's own manifest; this is to see whether the plugin's detail page, which still says "Unknown developer", reads the marketplace instead.
+- **Tests:** two tests pin that a session with the mobile app or VS Code attached gets "Press the speaker to hear it." after `/weather sound on`, as it already did. 212 passing.
+
 ## 0.3.1 — 2026-12-16
 
 - **Credits:** the plugin's description, shown on its Settings page, now ends with "Conceived by Tony Seneadza. Built by Claude Opus 5.5 (high effort)." The README has the same line under Credits. The manifest's author is now Tony Seneadza, with a link to the GitHub profile.

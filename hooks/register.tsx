@@ -316,6 +316,7 @@ export const register: Register = on => {
         const surfaces = await $.session.surfaces()
 
         // An empty list says nothing is attached right now, not that only a terminal is: keep today's reply.
+        // Mobile and VS Code count as an app too (Tony, 2026-12-18): only a terminal-only session gets the no-speaker reply.
         hasApp = surfaces.length === 0 || surfaces.some(s => s !== 'terminal')
       } catch {
         // Not knowing the surfaces keeps today's reply (hasApp stays true); nothing to log.

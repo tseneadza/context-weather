@@ -401,6 +401,16 @@ test('/weather: sound on with the desktop app attached still says press the spea
   expect((await $.command.run(run('sound on'))).text).toBe('Weather sound is on. Press the speaker to hear it.')
 })
 
+// Tony's call (2026-12-18, review nit 5): mobile and VS Code get the speaker reply too.
+for (const surfaces of [['terminal', 'mobile'], ['terminal', 'vscode']]) {
+  test(`/weather: sound on with ${surfaces[1]} attached says press the speaker`, async ($, on) => {
+    rig(on, { percent: 50, surfaces })
+    await $.session.start(START)
+
+    expect((await $.command.run(run('sound on'))).text).toBe('Weather sound is on. Press the speaker to hear it.')
+  })
+}
+
 test('/weather: with the weather unreadable, status says so and logs, sound still saves, junk gets usage', async ($, on) => {
   const r = rig(on, { percent: 50 })
 
