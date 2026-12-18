@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3 — 2026-12-18
+
+- **Repository link in the manifest:** `plugin.json` now has `homepage` and `repository`, both pointing at the GitHub repo. The plugin's detail page in Settings shows a repository label when it gets one and no author name, so this tests whether that replaces "Unknown developer" there.
+
 ## 0.3.2 — 2026-12-18
 
 - **Developer name in the marketplace:** the marketplace file now names Tony Seneadza as its owner and as the plugin's author, with a link to the GitHub profile. The Settings list already showed "By Tony Seneadza" from the plugin's own manifest; this is to see whether the plugin's detail page, which still says "Unknown developer", reads the marketplace instead.
